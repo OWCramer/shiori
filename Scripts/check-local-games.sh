@@ -94,11 +94,16 @@ import Foundation
         legacy.backfill(wrapped.id, size: wrapped.sizeBytes, latestSave: nil)
         precondition(Set(LocalGameLibrary(root: root).games) == Set([direct, wrapped]))
         try reloaded.setCover(Data([1, 2]), vndbID: "v17", title: "First", for: direct.id)
+        precondition(reloaded.games.map(\.name) == ["First", "Novel"])
         let withCover = LocalGameLibrary(root: root)
         let first = withCover.games.first { $0.id == direct.id }!
+        precondition(first.name == "First" && first.importName == "Novel")
+        precondition(first.matches("firST") && first.matches("nov") && !first.matches("Second"))
+        precondition(first.id == direct.id && first.folder == direct.folder)
         precondition(first.artwork?.vndbID == "v17" && first.coverURL?.isFileURL == true)
         precondition(withCover.games.first { $0.id == wrapped.id }?.coverURL == nil)
         try reloaded.setCover(Data([3]), vndbID: "v18", title: "Second", for: direct.id)
+        precondition(reloaded.games.map(\.name) == ["Novel", "Second"])
         precondition(!fm.fileExists(atPath: first.coverURL!.path))
         let second = reloaded.games.first { $0.id == direct.id }!.coverURL!
         do {
@@ -107,10 +112,12 @@ import Foundation
         } catch { precondition(fm.fileExists(atPath: second.path)) }
         reloaded.recordLaunch(direct.id)
         let picked = LocalGameLibrary(root: root)
-        precondition(picked.games.first { $0.id == direct.id }?.artwork?.vndbID == "v18")
+        precondition(picked.games.last?.artwork?.vndbID == "v18" && picked.games.last?.name == "Second")
         try reloaded.removeCover(for: direct.id)
         precondition(!fm.fileExists(atPath: second.path))
-        precondition(LocalGameLibrary(root: root).games.first { $0.id == direct.id }?.coverURL == nil)
+        let reset = LocalGameLibrary(root: root).games.first { $0.id == direct.id }!
+        precondition(reset.coverURL == nil && reset.name == direct.name && !reset.matches("Second"))
+        precondition(reset.lastPlayed != nil && reloaded.games.allSatisfy { $0.name == "Novel" })
         reloaded.removeFromContinuePlaying(direct.id)
         let history = LocalGameLibrary(root: root)
         precondition(history.games.first { $0.id == direct.id }?.removedFromContinuePlaying == true)
@@ -134,7 +141,7 @@ import Foundation
         task.cancel()
         do { _ = try await task.value; fatalError("Imported after cancellation") } catch is CancellationError {}
         precondition(LocalGameLibrary(root: root).games == [wrapped])
-        print("Local imports passed. Folder, ZIP, wrapper, isolated history and saves, metadata migration, VNDB filtering, cover replacement and reset, deletion, invalid input and cancellation.")
+        print("Local imports passed. Folder, ZIP, wrapper, isolated history and saves, metadata migration, VNDB filtering, title and cover replacement, search and reset, deletion, invalid input and cancellation.")
         if CommandLine.arguments.count == 3 {
             let game = try await reloaded.importGame(from: URL(filePath: CommandLine.arguments[2]))
             precondition(LocalGameLibrary(root: root).games.contains(game))

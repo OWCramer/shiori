@@ -12,9 +12,9 @@ Tap **+** on Home or Visual Novels, then choose a folder or ZIP under **Import f
 
 Shiori copies each import into its own folder with separate saves and play history. When signed in, find local games alongside Steam titles on Home, in Visual Novels and Installed, and in Search. A folder icon marks local copies. To see just those games, choose **Filter → Source → Local Games**. Open a game’s page to play it, view its files or delete the copy and its saves. When signed out, swipe a local entry to delete it.
 
-To choose a cover, open a local game’s page and tap the photo button. When signed out, tap the cover beside the game’s name. Enter a title, VNDB ID or VNDB link and tap **Search VNDB**. Preview the match, then tap **Use Cover**. **Remove Cover** restores the generated artwork.
+Tap **Find Title & Cover** below Play on a local game’s page, or beside the game in the signed-out list. Enter a title, VNDB ID or VNDB link and tap **Search VNDB**. Preview a match and tap **Use Title & Cover**. You can search your library by either the matched title or the original import name. To undo the match, tap **Change Title & Cover** and then **Reset Title & Cover**.
 
-Only submitting a search sends the query to [VNDB](https://api.vndb.org/kana). No account or API key is needed. Shiori shows covers with at least one rating and no flags for sexual content or violence. The selected cover is stored with that import for offline use. Artwork belongs to its respective creators.
+Only submitting a search sends the query to [VNDB](https://api.vndb.org/kana). No account or API key is needed. Shiori shows covers with at least one rating and no flags for sexual content or violence. The selected title and cover are stored with that import for offline use. Artwork belongs to its respective creators.
 
 Imports stay on this device across Steam refreshes and sign-outs. They don’t use Steam ownership records, synced collections, cloud saves or player reports.
 

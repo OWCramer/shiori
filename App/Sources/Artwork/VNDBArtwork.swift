@@ -8,7 +8,7 @@ import ImageIO
 import UniformTypeIdentifiers
 
 /// One VNDB entry per result. Only a user-submitted search contacts VNDB, and
-/// only the chosen cover is saved. No local folder, save or Steam ID is needed.
+/// only the selected title, ID and cover are saved. No local folder, save or Steam ID is needed.
 enum VNDBArtwork {
     struct Match: Identifiable, Hashable, Sendable {
         let id: String

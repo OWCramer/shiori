@@ -30,7 +30,10 @@ enum LibraryTitle: Identifiable, Hashable {
     }
 
     func matches(_ query: String) -> Bool {
-        name.localizedCaseInsensitiveContains(query) || steamID.map { String($0) == query } == true
+        switch self {
+        case let .steam(game): game.name.localizedCaseInsensitiveContains(query) || String(game.appID) == query
+        case let .local(game): game.matches(query)
+        }
     }
 
     @MainActor

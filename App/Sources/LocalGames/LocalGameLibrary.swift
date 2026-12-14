@@ -10,7 +10,7 @@ import Observation
 /// Derive paths from the container on each launch. iOS can move it on update.
 struct LocalGame: Identifiable, Hashable, Sendable {
     let id: UUID
-    let name: String
+    let importName: String
     let folder: URL
     let installedAt: Date
     var sizeBytes: UInt64?
@@ -18,8 +18,23 @@ struct LocalGame: Identifiable, Hashable, Sendable {
     var removedFromContinuePlaying = false
     fileprivate(set) var artwork: Artwork?
 
-    /// Only the selected image and its attribution travel with this copy. The file
-    /// name is a fresh UUID, never a remote URL or a path supplied by metadata.
+    /// Keep title.txt as the original name. Existing VNDB selections already store
+    /// the matching title, so they also work offline without rewriting the import.
+    var name: String {
+        guard let title = artwork?.title.trimmingCharacters(in: .whitespacesAndNewlines),
+              !title.isEmpty else { return importName }
+        return title
+    }
+
+    func matches(_ query: String) -> Bool {
+        name.localizedCaseInsensitiveContains(query) || importName.localizedCaseInsensitiveContains(query)
+    }
+
+    static func byName(_ lhs: Self, _ rhs: Self) -> Bool {
+        lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
+    }
+
+    /// The file name is a fresh UUID, never a remote URL or a path supplied by metadata.
     struct Artwork: Codable, Hashable, Sendable {
         let id: UUID
         let vndbID: String
@@ -91,10 +106,10 @@ final class LocalGameLibrary {
                   info.fileResourceType == .regular, (info.fileSize ?? 0) <= 4096,
                   let name = try? String(contentsOf: title, encoding: .utf8), seen.insert(id).inserted
             else { return nil }
-            var game = LocalGame(id: id, name: name, folder: folder, installedAt: info.creationDate ?? .distantPast)
+            var game = LocalGame(id: id, importName: name, folder: folder, installedAt: info.creationDate ?? .distantPast)
             game.loadMetadata()
             return game
-        }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        }.sorted(by: LocalGame.byName)
     }
 
     private nonisolated static func identifier(_ folder: URL) -> UUID? {
@@ -133,7 +148,7 @@ final class LocalGameLibrary {
             task.cancel()
         }
         games.append(game)
-        games.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        games.sort(by: LocalGame.byName)
         return game
     }
 
@@ -189,6 +204,7 @@ final class LocalGameLibrary {
             throw error
         }
         games[index] = updated
+        games.sort(by: LocalGame.byName)
         if let previous { try? FileManager.default.removeItem(at: previous) }
     }
 
@@ -269,7 +285,7 @@ private enum LocalImport {
         let title = ready.appending(path: "title.txt")
         let installedAt = (try? title.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast
         try fm.moveItem(at: ready, to: folder)
-        let imported = LocalGame(id: id, name: name, folder: folder, installedAt: installedAt, sizeBytes: sizeBytes)
+        let imported = LocalGame(id: id, importName: name, folder: folder, installedAt: installedAt, sizeBytes: sizeBytes)
         try? imported.saveMetadata()
         return imported
     }

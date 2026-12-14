@@ -142,7 +142,7 @@ struct LocalGameDetailView: View {
     @State private var overscroll: CGFloat = 0
     @State private var viewportHeight: CGFloat = 0
     @State private var confirmingDelete = false
-    @State private var choosingArtwork = false
+    @State private var choosingMatch = false
     @State private var deleteError: String?
 
     private var current: LocalGame? { LocalGameLibrary.shared.games.first { $0.id == game.id } }
@@ -160,20 +160,14 @@ struct LocalGameDetailView: View {
         .environment(\.colorScheme, .dark)
         .toolbarColorScheme(.dark, for: .navigationBar)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("Choose Artwork", systemImage: "photo.on.rectangle.angled") { choosingArtwork = true }
-                    .disabled(current == nil)
-            }
-        }
-        .sheet(isPresented: $choosingArtwork) {
+        .sheet(isPresented: $choosingMatch) {
             if let current { LocalArtworkPicker(game: current) }
         }
         .alert("Delete Game and Saves?", isPresented: $confirmingDelete) {
             Button("Delete", role: .destructive, action: remove)
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This removes Shiori’s copy of \(game.name) and all its local saves.")
+            Text("This removes Shiori’s copy of \(current?.name ?? game.name) and all its local saves.")
         }
         .alert("Couldn’t Delete Game", isPresented: Binding(get: { deleteError != nil }, set: { if !$0 { deleteError = nil } })) {
             Button("OK", role: .cancel) {}
@@ -213,6 +207,11 @@ struct LocalGameDetailView: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
+                    Button { choosingMatch = true } label: {
+                        LocalGameMatchLabel(game: game)
+                    }
+                    .buttonStyle(.glass)
+                    .controlSize(.large)
                     details(game)
                         .padding(.top, 14)
                 }
@@ -228,6 +227,9 @@ struct LocalGameDetailView: View {
 
     private func details(_ game: LocalGame) -> some View {
         GamePageSection(title: "On This Device", footer: "Saves stay on this device. Shiori doesn’t sync them to Steam or iCloud.") {
+            if game.name != game.importName {
+                GamePageValueRow(title: "Imported as", value: game.importName)
+            }
             if let played = game.lastPlayed {
                 GamePageValueRow(title: "Last played", value: played.formatted(.relative(presentation: .named)))
             }

@@ -5,6 +5,19 @@
 #if os(iOS)
 import SwiftUI
 
+/// The action stays visible both on the game page and in the signed-out list.
+struct LocalGameMatchLabel: View {
+    let game: LocalGame
+
+    var body: some View {
+        if game.artwork == nil {
+            Label("Find Title & Cover", systemImage: "magnifyingglass")
+        } else {
+            Label("Change Title & Cover", systemImage: "pencil")
+        }
+    }
+}
+
 /// Opening the sheet, including for an import named after its ZIP, is entirely
 /// local. Only submitting the editable query starts a lookup.
 struct LocalArtworkPicker: View {
@@ -25,7 +38,7 @@ struct LocalArtworkPicker: View {
 
     init(game: LocalGame) {
         self.game = game
-        _query = State(initialValue: game.artwork?.title ?? game.name)
+        _query = State(initialValue: game.name)
     }
 
     var body: some View {
@@ -49,7 +62,7 @@ struct LocalArtworkPicker: View {
                     Button("Search VNDB", systemImage: "magnifyingglass") { search() }
                         .disabled(request != nil || trimmed.isEmpty)
                 } header: {
-                    Text("Find a cover")
+                    Text("Find your game")
                 } footer: {
                     Text("Enter a title, VNDB ID or link. Searching sends your query to VNDB. Your game files stay on this device.")
                 }
@@ -79,25 +92,29 @@ struct LocalArtworkPicker: View {
                     Button("Show More Results") { search(page: lastPage + 1) }
                 }
                 if let current = game.artwork, lastPage == 0, request == nil {
-                    Section("Current cover") {
+                    Section {
                         HStack(spacing: 14) {
                             LocalGameCover(game: game).frame(width: 56).clipShape(.rect(cornerRadius: 6))
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(current.title).font(.headline)
+                                Text(game.name).font(.headline)
                                 Text("VNDB · \(current.vndbID)").font(.subheadline).foregroundStyle(.secondary)
                             }
                         }
-                        Button("Remove Cover", systemImage: "arrow.uturn.backward", role: .destructive) {
+                        Button("Reset Title & Cover", systemImage: "arrow.uturn.backward") {
                             do {
                                 try LocalGameLibrary.shared.removeCover(for: game.id)
                                 dismiss()
                             } catch { message = error.localizedDescription }
                         }
+                    } header: {
+                        Text("Current match")
+                    } footer: {
+                        Text("Resetting restores “\(game.importName)” and the generated cover.")
                     }
                 }
             }
             .scrollDismissesKeyboard(.immediately)
-            .navigationTitle("Artwork")
+            .navigationTitle("Title & Cover")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
             .navigationDestination(for: VNDBArtwork.Match.self) { match in
@@ -224,7 +241,7 @@ private struct CoverPreview: View {
                         finish()
                     } catch { errorMessage = error.localizedDescription }
                 } label: {
-                    Label("Use Cover", systemImage: "checkmark").frame(maxWidth: 440)
+                    Label("Use Title & Cover", systemImage: "checkmark").frame(maxWidth: 440)
                 }
                 .buttonStyle(.glassProminent)
                 .controlSize(.large)
