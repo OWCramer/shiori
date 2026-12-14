@@ -14,6 +14,7 @@ final class ShellModel {
     var showingAddGame = false
     #if os(iOS)
     var importedGame: LocalGame?
+    var matchingLocalGame: LocalGame?
     #endif
     /// A collection sheet: Add to Collection, New Collection, or a collection's editor.
     var collectionSheet: CollectionSheet?

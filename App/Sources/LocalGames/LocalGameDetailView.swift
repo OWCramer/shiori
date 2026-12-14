@@ -142,7 +142,6 @@ struct LocalGameDetailView: View {
     @State private var overscroll: CGFloat = 0
     @State private var viewportHeight: CGFloat = 0
     @State private var confirmingDelete = false
-    @State private var choosingMatch = false
     @State private var deleteError: String?
 
     private var current: LocalGame? { LocalGameLibrary.shared.games.first { $0.id == game.id } }
@@ -160,9 +159,6 @@ struct LocalGameDetailView: View {
         .environment(\.colorScheme, .dark)
         .toolbarColorScheme(.dark, for: .navigationBar)
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(isPresented: $choosingMatch) {
-            if let current { LocalArtworkPicker(game: current) }
-        }
         .alert("Delete Game and Saves?", isPresented: $confirmingDelete) {
             Button("Delete", role: .destructive, action: remove)
             Button("Cancel", role: .cancel) {}
@@ -195,23 +191,11 @@ struct LocalGameDetailView: View {
                     Text("Local Game · \(EngineDetection.displayName(for: game.engine))")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
-                    Button { games.playLocal(game) } label: {
-                        GameActionLabel(title: "Play", systemImage: "play.fill")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.glassProminent)
-                    .controlSize(.large)
-                    .tint(.green)
-                    .disabled(!games.canPlayLocal(game))
+                    actions(game)
                     Text("To leave the game, hold two fingers on the screen.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
-                    Button { choosingMatch = true } label: {
-                        LocalGameMatchLabel(game: game)
-                    }
-                    .buttonStyle(.glass)
-                    .controlSize(.large)
                     details(game)
                         .padding(.top, 14)
                 }
@@ -223,6 +207,28 @@ struct LocalGameDetailView: View {
         .scrollOverscroll($overscroll)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { viewportHeight = $0 }
         .ignoresSafeArea(edges: .top)
+    }
+
+    private func actions(_ game: LocalGame) -> some View {
+        GlassEffectContainer(spacing: 12) {
+            HStack(spacing: 12) {
+                Button { games.playLocal(game) } label: {
+                    GameActionLabel(title: "Play", systemImage: "play.fill")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.glassProminent)
+                .tint(.green)
+                .disabled(!games.canPlayLocal(game))
+                Menu {
+                    LocalGameMenuItems(game: game)
+                } label: {
+                    GameActionLabel(title: "More", systemImage: "ellipsis", iconOnly: true)
+                }
+                .buttonStyle(.glass)
+                .buttonBorderShape(.circle)
+            }
+        }
+        .controlSize(.large)
     }
 
     private func details(_ game: LocalGame) -> some View {

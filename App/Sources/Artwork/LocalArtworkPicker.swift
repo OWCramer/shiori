@@ -5,19 +5,6 @@
 #if os(iOS)
 import SwiftUI
 
-/// The game page offers the same match action with or without a Steam account.
-struct LocalGameMatchLabel: View {
-    let game: LocalGame
-
-    var body: some View {
-        if game.artwork == nil {
-            Label("Find Title & Cover", systemImage: "magnifyingglass")
-        } else {
-            Label("Change Title & Cover", systemImage: "pencil")
-        }
-    }
-}
-
 /// Opening the sheet, including for an import named after its ZIP, is entirely
 /// local. Only submitting the editable query starts a lookup.
 struct LocalArtworkPicker: View {

@@ -18,13 +18,30 @@ struct LibraryGameMenuItems: View {
         case let .local(game):
             Button("Play", systemImage: "play.fill") { games.playLocal(game) }
                 .disabled(!games.canPlayLocal(game))
-            Button("Open Folder in Files", systemImage: "folder") { openInFiles(game.folder) }
+            LocalGameMenuItems(game: game)
             if game.lastPlayed != nil, !game.removedFromContinuePlaying {
                 Button("Remove from Continue Playing", systemImage: "minus.circle") {
                     withAnimation { LocalGameLibrary.shared.removeFromContinuePlaying(game.id) }
                 }
             }
         }
+    }
+}
+
+/// Shared by the game page, Home and the library’s context menus.
+struct LocalGameMenuItems: View {
+    let game: LocalGame
+    @Environment(ShellModel.self) private var shell
+
+    var body: some View {
+        Button { shell.matchingLocalGame = game } label: {
+            if game.artwork == nil {
+                Label("Find Title & Cover", systemImage: "magnifyingglass")
+            } else {
+                Label("Change Title & Cover", systemImage: "pencil")
+            }
+        }
+        Button("Open in Files", systemImage: "folder") { openInFiles(game.folder) }
     }
 }
 

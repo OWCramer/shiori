@@ -166,6 +166,9 @@ struct ShowcaseShell: View {
                 AddVisualNovelView { imported = $0 }
             }
         }
+        .sheet(item: $shell.matchingLocalGame) { game in
+            LocalArtworkPicker(game: game)
+        }
         .sheet(item: $shell.collectionSheet) { sheet in
             // Sheets don't reliably carry the shell's environment; Add to Collection reads
             // the shell (its New Collection… swaps sheets), which crashed without it.
