@@ -70,7 +70,18 @@ struct SignInScreen: View {
     }
 
     private var card: some View {
-        SignInStepCard(step: step, useAccountName: useAccountName, useQR: useQR)
+        VStack(spacing: 18) {
+            SignInStepCard(step: step, useAccountName: useAccountName, useQR: useQR)
+            NavigationLink {
+                LocalGamesView()
+            } label: {
+                Label("Local Games", systemImage: "folder")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.glass)
+            .controlSize(.large)
+            .accessibilityHint("Import and play KiriKiri games without signing in.")
+        }
     }
 
     private func useAccountName() {

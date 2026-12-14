@@ -302,8 +302,12 @@ struct RootView: View {
             #if os(tvOS)
             SignInView()
             #else
-            SignInScreen()
-                .modifier(DebugCanvas())
+            NavigationStack {
+                SignInScreen()
+                    .toolbar(.hidden, for: .navigationBar)
+                    .modifier(DebugCanvas())
+            }
+            .preferredColorScheme(.dark)
             #endif
         }
     }

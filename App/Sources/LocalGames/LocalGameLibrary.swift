@@ -1,0 +1,240 @@
+// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+// If a copy of the MPL was not distributed with this file, You can obtain one at
+// https://mozilla.org/MPL/2.0/.
+
+#if !os(tvOS)
+import Foundation
+import Observation
+
+/// Local games keep their own identity and saves across Steam refreshes and sign-outs.
+/// Derive paths from the container on each launch. iOS can move it on update.
+struct LocalGame: Identifiable, Hashable, Sendable {
+    let id: UUID
+    let name: String
+    let folder: URL
+}
+
+@MainActor @Observable
+final class LocalGameLibrary {
+    static let shared = LocalGameLibrary()
+    private nonisolated static var gamesDirectory: URL { URL.shioriDocuments.appending(path: "Local Games", directoryHint: .isDirectory) }
+
+    private let root: URL
+    private var importing: UUID?
+    private(set) var games: [LocalGame]
+    private(set) var progress: Double?
+
+    init(root: URL = LocalGameLibrary.gamesDirectory) {
+        self.root = root
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []
+        games = names.compactMap { item in
+            let folder = root.appending(path: item, directoryHint: .isDirectory)
+            let title = folder.appending(path: "title.txt")
+            guard let id = Self.identifier(folder),
+                  (try? folder.resourceValues(forKeys: [.fileResourceTypeKey]).fileResourceType) == .directory,
+                  let info = try? title.resourceValues(forKeys: [.fileResourceTypeKey, .fileSizeKey]),
+                  info.fileResourceType == .regular, (info.fileSize ?? 0) <= 4096,
+                  let name = try? String(contentsOf: title, encoding: .utf8)
+            else { return nil }
+            return LocalGame(id: id, name: name, folder: folder)
+        }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    private nonisolated static func identifier(_ folder: URL) -> UUID? {
+        let name = folder.lastPathComponent
+        guard name.hasPrefix("local-") else { return nil }
+        return UUID(uuidString: String(name.dropFirst(6)))
+    }
+
+    nonisolated static func isLocalFolder(_ folder: URL) -> Bool {
+        identifier(folder) != nil && folder.deletingLastPathComponent().standardizedFileURL == gamesDirectory.standardizedFileURL
+    }
+
+    @discardableResult
+    func importGame(from source: URL) async throws -> LocalGame {
+        try Task.checkCancellation()
+        guard importing == nil else { throw LocalImportError.busy }
+        let id = UUID()
+        importing = id
+        progress = 0
+        defer { importing = nil; progress = nil }
+        let task = Task.detached(priority: .userInitiated) { [root] in
+            var shown = 0.0
+            return try LocalImport.install(source: source, id: id, root: root) { written, total, _ in
+                guard total > 0 else { return }
+                let fraction = Double(written) / Double(total)
+                guard fraction - shown >= 0.005 else { return }
+                shown = fraction
+                Task { @MainActor in
+                    if self.importing == id { self.progress = fraction }
+                }
+            }
+        }
+        let game = try await withTaskCancellationHandler {
+            try await task.value
+        } onCancel: {
+            task.cancel()
+        }
+        games.append(game)
+        games.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        return game
+    }
+
+    func remove(_ game: LocalGame) throws {
+        guard let index = games.firstIndex(of: game) else { return }
+        try FileManager.default.removeItem(at: game.folder)
+        games.remove(at: index)
+    }
+}
+
+private enum LocalImportError: LocalizedError {
+    case busy, layout, unsupportedFile, tooLarge, diskSpace
+
+    var errorDescription: String? {
+        switch self {
+        case .busy: "Another game is being imported."
+        case .layout: "Choose one KiriKiri game folder containing data.xp3, or a ZIP of that folder."
+        case .unsupportedFile: "Game files must be ordinary files and folders with unique names. Links aren’t supported."
+        case .tooLarge: "This game exceeds the import limit of 64 GiB or 100,000 files."
+        case .diskSpace: "There isn’t enough free space to import this game."
+        }
+    }
+}
+
+private enum LocalImport {
+    /// Read the Files provider's coordinated URL while its security scope is active.
+    /// Only a finished game, with its own saves folder, moves into the library.
+    static func install(source: URL, id: UUID, root: URL, progress: @escaping ZipExtractor.Progress) throws -> LocalGame {
+        let scoped = source.startAccessingSecurityScopedResource()
+        defer { if scoped { source.stopAccessingSecurityScopedResource() } }
+        let fm = FileManager.default
+        let staging = fm.temporaryDirectory.appending(path: "import-\(id)", directoryHint: .isDirectory)
+        let contents = staging.appending(path: "contents", directoryHint: .isDirectory)
+        try fm.createDirectory(at: contents, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: staging) }
+
+        var error: NSError?
+        var copied: Result<String, Error>?
+        NSFileCoordinator().coordinate(readingItemAt: source, options: [], error: &error) { url in
+            copied = Result {
+                try Task.checkCancellation()
+                switch try url.resourceValues(forKeys: [.fileResourceTypeKey]).fileResourceType {
+                case .directory:
+                    try copyFolder(url, into: contents, progress: progress)
+                    return source.lastPathComponent
+                case .regular where url.pathExtension.lowercased() == "zip":
+                    try ZipExtractor.extract(url, to: contents, checkGameSize: { try checkSize($0, at: contents) }, progress: progress)
+                    return source.deletingPathExtension().lastPathComponent
+                default:
+                    throw LocalImportError.layout
+                }
+            }
+        }
+        if let error { throw error }
+        guard let copied else { throw LocalImportError.layout }
+        let sourceName = try copied.get()
+        try Task.checkCancellation()
+
+        let game = try gameRoot(in: contents)
+        let name = game == contents ? sourceName : game.lastPathComponent
+        let ready = staging.appending(path: "game", directoryHint: .isDirectory)
+        try fm.createDirectory(at: ready.appending(path: "saves", directoryHint: .isDirectory), withIntermediateDirectories: true)
+        var base = ready.appending(path: "base", directoryHint: .isDirectory)
+        try fm.moveItem(at: game, to: base)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try base.setResourceValues(values)
+        try name.write(to: ready.appending(path: "title.txt"), atomically: true, encoding: .utf8)
+
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        let folder = root.appending(path: "local-\(id.uuidString)", directoryHint: .isDirectory)
+        try Task.checkCancellation()
+        try fm.moveItem(at: ready, to: folder)
+        return LocalGame(id: id, name: name, folder: folder)
+    }
+
+    /// Unwrap at most one folder. A loose patch.xp3 alone is not a game.
+    private static func gameRoot(in contents: URL) throws -> URL {
+        var root = contents
+        let entries = try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: [.isDirectoryKey],
+                                                                 options: .skipsHiddenFiles)
+        if entries.count == 1, let wrapper = entries.first, try wrapper.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true {
+            root = wrapper
+        }
+        guard EngineDetection.detect(gameRoot: root)?.engine == "kirikiri",
+              let data = try? FileHandle(forReadingFrom: root.appending(path: "data.xp3"))
+        else { throw LocalImportError.layout }
+        defer { try? data.close() }
+        guard let header = try data.read(upToCount: 19), header.count == 19,
+              header.starts(with: [0x58, 0x50, 0x33, 13, 10, 32, 10, 26, 0x8b, 0x67, 1])
+        else { throw LocalImportError.layout }
+        return root
+    }
+
+    private static func checkSize(_ bytes: UInt64, at destination: URL) throws {
+        guard bytes <= 64 << 30 else { throw LocalImportError.tooLarge }
+        let resources = try destination.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+        if let free = resources.volumeAvailableCapacityForImportantUsage, Int64(bytes) > free {
+            throw LocalImportError.diskSpace
+        }
+    }
+
+    /// Preflight directory imports too. Stream each file so a multi-gigabyte archive
+    /// can be cancelled without waiting for the entire copy.
+    private static func copyFolder(_ source: URL, into destination: URL, progress: ZipExtractor.Progress) throws {
+        let fm = FileManager.default
+        var files: [(from: URL, to: URL, size: UInt64)] = []
+        var total: UInt64 = 0
+        var seen = Set<String>()
+        var failure: Error?
+        let keys: Set<URLResourceKey> = [.fileResourceTypeKey, .fileSizeKey]
+        guard let items = fm.enumerator(at: source, includingPropertiesForKeys: Array(keys), errorHandler: { _, error in
+            failure = error
+            return false
+        }) else { throw LocalImportError.unsupportedFile }
+        for case let file as URL in items {
+            try Task.checkCancellation()
+            // Use nesting depth because the provider may resolve parent directory aliases.
+            let path = file.pathComponents.suffix(items.level).joined(separator: "/")
+            guard !path.isEmpty, !path.split(separator: "/").contains(".."), seen.insert(path.lowercased()).inserted else {
+                throw LocalImportError.unsupportedFile
+            }
+            guard seen.count <= 100_000 else { throw LocalImportError.tooLarge }
+            let values = try file.resourceValues(forKeys: keys)
+            let target = destination.appending(path: path)
+            switch values.fileResourceType {
+            case .directory:
+                try fm.createDirectory(at: target, withIntermediateDirectories: true)
+            case .regular:
+                guard let size = values.fileSize, size >= 0 else { throw LocalImportError.unsupportedFile }
+                total += UInt64(size)
+                guard total <= 64 << 30 else { throw LocalImportError.tooLarge }
+                files.append((file, target, UInt64(size)))
+            default:
+                throw LocalImportError.unsupportedFile
+            }
+        }
+        if let failure { throw failure }
+        try checkSize(total, at: destination)
+        var written: UInt64 = 0
+        for file in files {
+            try Task.checkCancellation()
+            guard fm.createFile(atPath: file.to.path, contents: nil) else { throw LocalImportError.unsupportedFile }
+            let input = try FileHandle(forReadingFrom: file.from)
+            defer { try? input.close() }
+            let output = try FileHandle(forWritingTo: file.to)
+            defer { try? output.close() }
+            var remaining = file.size
+            while let chunk = try input.read(upToCount: 1 << 20), !chunk.isEmpty {
+                try Task.checkCancellation()
+                guard chunk.count <= remaining else { throw LocalImportError.unsupportedFile }
+                try output.write(contentsOf: chunk)
+                remaining -= UInt64(chunk.count)
+                written += UInt64(chunk.count)
+                progress(written, total, file.from.lastPathComponent)
+            }
+            guard remaining == 0 else { throw LocalImportError.unsupportedFile }
+        }
+    }
+}
+#endif

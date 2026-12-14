@@ -82,6 +82,11 @@ struct HomeView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { ConnectionStatus() }
                 ToolbarItemGroup(placement: .topBarTrailing) {
+                    NavigationLink {
+                        LocalGamesView()
+                    } label: {
+                        Label("Local Games", systemImage: "folder")
+                    }
                     Button("Add to Visual Novels", systemImage: "plus", action: shell.addGame)
                     SettingsButton()
                 }

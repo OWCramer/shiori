@@ -2,9 +2,19 @@
 
 A player for the visual novels you own, on iPhone, iPad and Apple TV. Sign in with your Steam account, download your PC games onto the device, add patches through the Files app, and play them with touch, a keyboard and pointer, or a controller.
 
-Shiori doesn't include or sell any games, and this repository holds no game content. It plays the games your account owns.
+Shiori doesn't include or sell any games, and this repository holds no game content. On iPhone and iPad, Local Games also plays compatible KiriKiri games you own outside Steam.
 
 [Join the TestFlight beta](https://testflight.apple.com/join/p6CHjMne) · [Website](https://ocramer.com/apps/shiori) · [Support](https://ocramer.com/apps/shiori/support) · [Privacy Policy](https://ocramer.com/apps/shiori/privacy) · [Compatibility](https://compat.ocramer.com) · [Patches](https://github.com/OWCramer/shiori-patches)
+
+## Local Games on iPhone and iPad
+
+Open **Local Games** on the Steam sign-in screen or use the folder button on Home. Choose a folder or ZIP in Files. Select a complete KiriKiri game with `data.xp3` at its root or inside a single enclosing folder. ZIP64 is supported. Installers, password-protected archives and symbolic links are unsupported. Only play [games you trust](SECURITY.md#games-and-patches).
+
+Shiori copies the game to its own library. Each import gets separate local saves, including two editions of the same game. Local entries are independent of Steam sign-in, ownership records, cloud saves and player reports. Swipe a local entry to delete the imported copy and its saves.
+
+Importing a game does not guarantee it can launch. Some Hx titles require the optional local reader in KiriKit and their original Windows executable alongside the archives. The standard KiriKit build still works for ordinary games. To test the optional reader, set `SHIORIKRKR_LOCAL_HX=1` when running KiriKit’s framework build below, then copy the rebuilt framework into Vendor. Existing Steam installs retain their normal compatibility checks.
+
+Run `Scripts/check-local-games.sh` on a Mac with Xcode for generated import fixtures. An optional path to a trusted folder or ZIP adds a private import and reload test without running game scripts.
 
 ## Engines
 

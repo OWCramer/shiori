@@ -1,0 +1,95 @@
+#!/bin/bash
+# This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+# If a copy of the MPL was not distributed with this file, You can obtain one at
+# https://mozilla.org/MPL/2.0/.
+#
+# macOS with Xcode. Optionally pass one trusted game folder or ZIP for a local
+# smoke test. No game code runs and all copies go into a temporary directory.
+set -euo pipefail
+if [[ $# == 1 && $1 != /* ]]; then set -- "$PWD/$1"; fi
+cd "$(dirname "$0")/.."
+testdir=$(mktemp -d)
+trap 'rm -rf "$testdir"' EXIT
+python3 - "$testdir" <<'PY'
+import pathlib, sys, zipfile
+
+root = pathlib.Path(sys.argv[1])
+header = b'XP3\r\n \n\x1a\x8bg\x01' + bytes(32)
+folder = root / 'Novel'
+folder.mkdir()
+(folder / 'data.xp3').write_bytes(header)
+(folder / 'game.exe').write_bytes(b'placeholder')
+unsafe = root / 'Unsafe'
+unsafe.mkdir()
+(unsafe / 'data.xp3').symlink_to(folder / 'data.xp3')
+
+def archive(name, files, compression=zipfile.ZIP_DEFLATED):
+    with zipfile.ZipFile(root / name, 'w', compression=compression) as z:
+        for path, data in files:
+            z.writestr(path, data)
+
+direct = [('data.xp3', header)]
+archive('direct.zip', direct, zipfile.ZIP_STORED)
+archive('wrapped.zip', [('Novel/data.xp3', header), ('Novel/game.exe', b'placeholder'), ('__MACOSX/._x', b'')])
+archive('multiple.zip', [('A/data.xp3', header), ('B/data.xp3', header)])
+archive('patch.zip', [('patch.xp3', header)])
+archive('bad-header.zip', [('data.xp3', b'bad')])
+archive('escape.zip', direct + [('../escape', b'')])
+archive('collision.zip', direct + [('Data.xp3', header)])
+link = zipfile.ZipInfo('link')
+link.external_attr = 0o120777 << 16
+archive('linked.zip', direct + [(link, b'elsewhere')])
+corrupt = (root / 'direct.zip').read_bytes().replace(header, header[:-1] + b'x')
+(root / 'corrupt.zip').write_bytes(corrupt)
+PY
+
+# Include the real Ren'Py detector, omitting the iOS runtime bridge.
+sources=App/Sources
+sed '/^\/\/ MARK: - Runtime/,$d' "$sources/Engines/RenPyEngine.swift" > "$testdir/RenPy.swift"
+cat > "$testdir/Check.swift" <<'SWIFT'
+import Foundation
+
+@main struct Check {
+    @MainActor static func main() async throws {
+        let test = URL(filePath: CommandLine.arguments[1], directoryHint: .isDirectory)
+        let root = test.appending(path: "Library", directoryHint: .isDirectory)
+        let library = LocalGameLibrary(root: root)
+        let fake = URL.shioriDocuments.appending(path: "Local Games/local-\(UUID())", directoryHint: .isDirectory)
+        precondition(LocalGameLibrary.isLocalFolder(fake))
+        precondition(!LocalGameLibrary.isLocalFolder(root.appending(path: fake.lastPathComponent)))
+        let fm = FileManager.default
+        let direct = try await library.importGame(from: test.appending(path: "Novel"))
+        let wrapped = try await library.importGame(from: test.appending(path: "wrapped.zip"))
+        precondition(direct.name == "Novel" && wrapped.name == direct.name && direct.id != wrapped.id)
+        precondition(fm.fileExists(atPath: wrapped.folder.appending(path: "base/game.exe").path))
+        let save = wrapped.folder.appending(path: "saves/bookmark")
+        try Data([1]).write(to: save)
+        let stored = try await library.importGame(from: test.appending(path: "direct.zip"))
+        try library.remove(stored)
+        let reloaded = LocalGameLibrary(root: root)
+        precondition(Set(reloaded.games) == Set([direct, wrapped]))
+        try reloaded.remove(direct)
+        precondition(fm.fileExists(atPath: save.path))
+        for path in ["Unsafe", "multiple.zip", "patch.zip", "bad-header.zip", "escape.zip", "collision.zip", "linked.zip", "corrupt.zip"] {
+            do {
+                try await reloaded.importGame(from: test.appending(path: path))
+                fatalError("Unexpectedly accepted \(path)")
+            } catch { precondition(reloaded.progress == nil) }
+        }
+        let task = Task { try await reloaded.importGame(from: test.appending(path: "direct.zip")) }
+        task.cancel()
+        do { _ = try await task.value; fatalError("Imported after cancellation") } catch is CancellationError {}
+        precondition(LocalGameLibrary(root: root).games == [wrapped])
+        print("Local imports passed. Folder, stored/deflated ZIP, wrapper, isolated saves, reload, deletion, invalid input and cancellation.")
+        if CommandLine.arguments.count == 3 {
+            let game = try await reloaded.importGame(from: URL(filePath: CommandLine.arguments[2]))
+            precondition(LocalGameLibrary(root: root).games.contains(game))
+            print("Local sample passed including reload.")
+        }
+    }
+}
+SWIFT
+xcrun swiftc -swift-version 6 -O "$sources"/Engines/{UnityLayout,VNEngine}.swift \
+    "$sources/DesignSystem/AppFolders.swift" "$sources/Patches/ZipExtractor.swift" \
+    "$sources/LocalGames/LocalGameLibrary.swift" "$testdir/RenPy.swift" "$testdir/Check.swift" -o "$testdir/check"
+"$testdir/check" "$testdir" "$@"
