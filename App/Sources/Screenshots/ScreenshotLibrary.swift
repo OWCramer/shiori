@@ -229,6 +229,21 @@ enum ScreenshotLibrary {
         #endif
     }
 
+    #if os(iOS)
+    /// Offline choices for the local artwork picker. No VNDB request or game art.
+    @MainActor static func coverChoices() -> [VNDBArtwork.Match] {
+        let names = ["A Postcard from the Moon", "Autumn Letters"]
+        return names.enumerated().compactMap { index, name in
+            let url = art.appending(path: "local-\(index).png")
+            let style = games[index == 0 ? 5 : 8].style
+            guard let data = ScreenshotArt.png(.capsule, title: name, style: style, seed: UInt32(index + 1)),
+                  (try? data.write(to: url)) != nil else { return nil }
+            return VNDBArtwork.Match(id: "v90000\(index + 1)", title: name, original: nil,
+                                     released: "2024", thumbnail: url, cover: url)
+        }
+    }
+    #endif
+
     private static func drawArt(for game: Game) -> (capsule: URL, header: URL, hero: URL, logo: URL) {
         func draw(_ kind: ScreenshotArt.Kind, _ name: String) -> URL {
             let url = art.appendingPathComponent("\(game.appID)-\(name).png")

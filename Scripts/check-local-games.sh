@@ -51,6 +51,24 @@ import Foundation
 
 @main struct Check {
     @MainActor static func main() async throws {
+        // Cover lookups can be tested offline with a synthetic Kana response.
+        precondition(VNDBArtwork.entryID("https://vndb.org/v17") == "v17")
+        precondition(VNDBArtwork.entryID("V18") == "v18")
+        precondition(VNDBArtwork.entryID("Novel") == nil)
+        let example = """
+        {"more":false,"results":[
+            {"id":"v17","title":"Novel","alttitle":"小説","titles":[{"lang":"en","title":"A Story"}],
+             "image":{"url":"https://t.vndb.org/cv/11/11.jpg","sexual":0,"violence":0,"votecount":2}},
+            {"id":"v18","title":"Missing","titles":[],"image":null},
+            {"id":"v19","title":"Unrated","titles":[],"image":{"url":"https://t.vndb.org/cv/22/22.jpg","sexual":0,"violence":0,"votecount":0}},
+            {"id":"v20","title":"Flagged","titles":[],"image":{"url":"https://t.vndb.org/cv/33/33.jpg","sexual":1,"violence":0,"votecount":5}},
+            {"id":"v21","title":"Invalid","titles":[],"image":{"url":"https://invalid.example/cv/44/44.jpg","sexual":0,"violence":0,"votecount":1}}
+        ]}
+        """
+        let page = try JSONDecoder().decode(VNDBArtwork.Page.self, from: Data(example.utf8))
+        let matches = page.results.compactMap(\.match)
+        precondition(matches.map(\.id) == ["v17"])
+        precondition(matches.first?.title == "A Story" && matches.first?.original == "小説")
         let test = URL(filePath: CommandLine.arguments[1], directoryHint: .isDirectory)
         let root = test.appending(path: "Library", directoryHint: .isDirectory)
         let library = LocalGameLibrary(root: root)
@@ -75,7 +93,24 @@ import Foundation
         precondition(legacy.games.first { $0.id == wrapped.id }?.sizeBytes == nil)
         legacy.backfill(wrapped.id, size: wrapped.sizeBytes, latestSave: nil)
         precondition(Set(LocalGameLibrary(root: root).games) == Set([direct, wrapped]))
+        try reloaded.setCover(Data([1, 2]), vndbID: "v17", title: "First", for: direct.id)
+        let withCover = LocalGameLibrary(root: root)
+        let first = withCover.games.first { $0.id == direct.id }!
+        precondition(first.artwork?.vndbID == "v17" && first.coverURL?.isFileURL == true)
+        precondition(withCover.games.first { $0.id == wrapped.id }?.coverURL == nil)
+        try reloaded.setCover(Data([3]), vndbID: "v18", title: "Second", for: direct.id)
+        precondition(!fm.fileExists(atPath: first.coverURL!.path))
+        let second = reloaded.games.first { $0.id == direct.id }!.coverURL!
+        do {
+            try reloaded.setCover(Data([4]), vndbID: "v19", title: String(repeating: "a", count: 5000), for: direct.id)
+            fatalError("Expected an oversized metadata write to fail")
+        } catch { precondition(fm.fileExists(atPath: second.path)) }
         reloaded.recordLaunch(direct.id)
+        let picked = LocalGameLibrary(root: root)
+        precondition(picked.games.first { $0.id == direct.id }?.artwork?.vndbID == "v18")
+        try reloaded.removeCover(for: direct.id)
+        precondition(!fm.fileExists(atPath: second.path))
+        precondition(LocalGameLibrary(root: root).games.first { $0.id == direct.id }?.coverURL == nil)
         reloaded.removeFromContinuePlaying(direct.id)
         let history = LocalGameLibrary(root: root)
         precondition(history.games.first { $0.id == direct.id }?.removedFromContinuePlaying == true)
@@ -84,6 +119,10 @@ import Foundation
         let played = LocalGameLibrary(root: root).games.first { $0.id == direct.id }
         precondition(played?.lastPlayed != nil && played?.removedFromContinuePlaying == false)
         try history.remove(direct)
+        do {
+            try history.setCover(Data([1]), vndbID: "v17", title: "Stale", for: direct.id)
+            fatalError("Recreated a deleted game")
+        } catch { precondition(!fm.fileExists(atPath: direct.folder.path)) }
         precondition(fm.fileExists(atPath: save.path))
         for path in ["Unsafe", "multiple.zip", "patch.zip", "bad-header.zip", "escape.zip", "collision.zip", "linked.zip", "corrupt.zip"] {
             do {
@@ -95,7 +134,7 @@ import Foundation
         task.cancel()
         do { _ = try await task.value; fatalError("Imported after cancellation") } catch is CancellationError {}
         precondition(LocalGameLibrary(root: root).games == [wrapped])
-        print("Local imports passed. Folder, ZIP, wrapper, isolated history and saves, metadata migration, deletion, invalid input and cancellation.")
+        print("Local imports passed. Folder, ZIP, wrapper, isolated history and saves, metadata migration, VNDB filtering, cover replacement and reset, deletion, invalid input and cancellation.")
         if CommandLine.arguments.count == 3 {
             let game = try await reloaded.importGame(from: URL(filePath: CommandLine.arguments[2]))
             precondition(LocalGameLibrary(root: root).games.contains(game))
@@ -106,5 +145,6 @@ import Foundation
 SWIFT
 xcrun swiftc -swift-version 6 -O "$sources"/Engines/{UnityLayout,VNEngine}.swift \
     "$sources/DesignSystem/AppFolders.swift" "$sources/Patches/ZipExtractor.swift" \
+    "$sources/Collections/VNDBClient.swift" "$sources/Artwork/VNDBArtwork.swift" \
     "$sources/LocalGames/LocalGameLibrary.swift" "$testdir/RenPy.swift" "$testdir/Check.swift" -o "$testdir/check"
 "$testdir/check" "$testdir" "$@"

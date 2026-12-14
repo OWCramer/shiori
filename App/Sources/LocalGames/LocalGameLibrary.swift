@@ -16,6 +16,19 @@ struct LocalGame: Identifiable, Hashable, Sendable {
     var sizeBytes: UInt64?
     var lastPlayed: Date?
     var removedFromContinuePlaying = false
+    fileprivate(set) var artwork: Artwork?
+
+    /// Only the selected image and its attribution travel with this copy. The file
+    /// name is a fresh UUID, never a remote URL or a path supplied by metadata.
+    struct Artwork: Codable, Hashable, Sendable {
+        let id: UUID
+        let vndbID: String
+        let title: String
+    }
+
+    var coverURL: URL? {
+        artwork.map { folder.appending(path: "cover-\($0.id.uuidString).jpg") }
+    }
 
     // Every import that passes validation today uses this engine.
     var engine: String { "kirikiri" }
@@ -25,6 +38,7 @@ struct LocalGame: Identifiable, Hashable, Sendable {
         var sizeBytes: UInt64?
         var lastPlayed: Date?
         var removedFromContinuePlaying: Bool
+        var artwork: Artwork?
     }
 
     fileprivate mutating func loadMetadata() {
@@ -37,12 +51,20 @@ struct LocalGame: Identifiable, Hashable, Sendable {
         sizeBytes = metadata.sizeBytes.flatMap { $0 <= 64 << 30 ? $0 : nil }
         lastPlayed = metadata.lastPlayed
         removedFromContinuePlaying = metadata.removedFromContinuePlaying
+        if let stored = metadata.artwork, VNDBArtwork.validID(stored.vndbID) {
+            artwork = stored
+            guard let coverURL, let info = try? coverURL.resourceValues(forKeys: [.fileResourceTypeKey, .fileSizeKey]),
+                  info.fileResourceType == .regular, let size = info.fileSize, (1...8_388_608).contains(size)
+            else { artwork = nil; return }
+        }
     }
 
-    fileprivate func saveMetadata() {
+    fileprivate func saveMetadata() throws {
         let metadata = Metadata(sizeBytes: sizeBytes, lastPlayed: lastPlayed,
-                                removedFromContinuePlaying: removedFromContinuePlaying)
-        try? JSONEncoder().encode(metadata).write(to: folder.appending(path: "library.json"), options: .atomic)
+                                removedFromContinuePlaying: removedFromContinuePlaying, artwork: artwork)
+        let data = try JSONEncoder().encode(metadata)
+        guard data.count <= 4096 else { throw CocoaError(.fileWriteUnknown) }
+        try data.write(to: folder.appending(path: "library.json"), options: .atomic)
     }
 }
 
@@ -137,7 +159,37 @@ final class LocalGameLibrary {
     private func update(_ id: UUID, change: (inout LocalGame) -> Void) {
         guard let index = games.firstIndex(where: { $0.id == id }) else { return }
         change(&games[index])
-        games[index].saveMetadata()
+        try? games[index].saveMetadata()
+    }
+
+    /// Write the new file before changing the selection. If either write fails the
+    /// previous cover stays in use. Re-read the live entry after the network request.
+    func setCover(_ jpeg: Data, vndbID: String, title: String, for id: UUID) throws {
+        guard VNDBArtwork.validID(vndbID), (1...8_388_608).contains(jpeg.count) else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        let artwork = LocalGame.Artwork(id: UUID(), vndbID: vndbID, title: title)
+        try changeCover(for: id, to: artwork, jpeg: jpeg)
+    }
+
+    func removeCover(for id: UUID) throws {
+        try changeCover(for: id, to: nil, jpeg: nil)
+    }
+
+    private func changeCover(for id: UUID, to artwork: LocalGame.Artwork?, jpeg: Data?) throws {
+        guard let index = games.firstIndex(where: { $0.id == id }) else { throw CocoaError(.fileNoSuchFile) }
+        var updated = games[index]
+        let previous = updated.coverURL
+        updated.artwork = artwork
+        if let jpeg, let url = updated.coverURL { try jpeg.write(to: url, options: .atomic) }
+        do {
+            try updated.saveMetadata()
+        } catch {
+            if let url = updated.coverURL { try? FileManager.default.removeItem(at: url) }
+            throw error
+        }
+        games[index] = updated
+        if let previous { try? FileManager.default.removeItem(at: previous) }
     }
 
     func remove(_ game: LocalGame) throws {
@@ -218,7 +270,7 @@ private enum LocalImport {
         let installedAt = (try? title.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast
         try fm.moveItem(at: ready, to: folder)
         let imported = LocalGame(id: id, name: name, folder: folder, installedAt: installedAt, sizeBytes: sizeBytes)
-        imported.saveMetadata()
+        try? imported.saveMetadata()
         return imported
     }
 

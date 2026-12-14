@@ -11,6 +11,7 @@ struct LocalGamesView: View {
     @Environment(GameLibrary.self) private var games
     private let library = LocalGameLibrary.shared
     @State private var removing: LocalGame?
+    @State private var choosingArtwork: LocalGame?
     @State private var errorMessage: String?
 
     var body: some View {
@@ -19,17 +20,25 @@ struct LocalGamesView: View {
             if !library.games.isEmpty {
                 Section {
                     ForEach(library.games) { game in
-                        Button {
-                            games.playLocal(game)
-                        } label: {
-                            HStack {
-                                Text(game.name).foregroundStyle(.primary)
-                                Spacer()
-                                Image(systemName: "play.circle.fill").font(.title2).foregroundStyle(.tint)
+                        HStack(spacing: 12) {
+                            Button { choosingArtwork = game } label: {
+                                LocalGameCover(game: game)
+                                    .frame(width: 40)
+                                    .clipShape(.rect(cornerRadius: 5))
                             }
+                            .accessibilityLabel("Choose artwork for \(game.name)")
+                            Button { games.playLocal(game) } label: {
+                                HStack {
+                                    Text(game.name).foregroundStyle(.primary)
+                                    Spacer()
+                                    Image(systemName: "play.circle.fill").font(.title2).foregroundStyle(.tint)
+                                }
+                                .contentShape(.rect)
+                            }
+                            .accessibilityLabel("Play \(game.name)")
+                            .disabled(!games.canPlayLocal(game))
                         }
-                        .accessibilityLabel("Play \(game.name)")
-                        .disabled(!games.canPlayLocal(game))
+                        .buttonStyle(.borderless)
                         .swipeActions(allowsFullSwipe: false) {
                             Button("Delete", systemImage: "trash", role: .destructive) { removing = game }
                         }
@@ -37,11 +46,12 @@ struct LocalGamesView: View {
                 } header: {
                     Text("On This Device")
                 } footer: {
-                    Text("Saves stay on this device. To leave a game, hold two fingers on the screen.")
+                    Text("Tap a cover to change its artwork. Saves stay on this device. To leave a game, hold two fingers on the screen.")
                 }
             }
         }
         .navigationTitle("Local Games")
+        .sheet(item: $choosingArtwork) { LocalArtworkPicker(game: $0) }
         .navigationBarBackButtonHidden(library.progress != nil)
         .alert("Delete Game and Saves?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                presenting: removing) { game in

@@ -26,7 +26,7 @@ struct ContinueCard: View {
         case let .steam(game): LandscapeArt(game: game)
         case let .local(game):
             Color.clear.aspectRatio(460 / 215, contentMode: .fit)
-                .overlay { LocalGameArt(game: game) }
+                .overlay { LocalGameArt(game: game, layout: .card) }
         }
     }
 

@@ -49,15 +49,7 @@ struct LibraryCell: View {
         case let .steam(game):
             ShowcaseCapsule(game: game, status: games.status(for: game.appID))
         case let .local(game):
-            Color.clear
-                .aspectRatio(2 / 3, contentMode: .fit)
-                .overlay { LocalGameArt(game: game) }
-                .overlay(alignment: .bottom) {
-                    LocalGameTitle(game: game, font: .headline)
-                        .padding(10)
-                        .padding(.bottom, 8)
-                        .accessibilityHidden(true)
-                }
+            LocalGameCover(game: game)
                 .overlay(alignment: .topTrailing) {
                     Image(systemName: "folder.fill")
                         .foregroundStyle(.white)
