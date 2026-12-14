@@ -74,6 +74,13 @@ import Foundation
         let library = LocalGameLibrary(root: root)
         let fake = URL.shioriDocuments.appending(path: "Local Games/local-\(UUID())", directoryHint: .isDirectory)
         precondition(LocalGameLibrary.isLocalFolder(fake))
+        // Keep the full directory URL through the Files handoff, even for a
+        // title with reserved characters. No query, fragment or double escaping.
+        for folder in [fake, root.appending(path: "Games/1-花 100% #1?", directoryHint: .isDirectory)] {
+            guard let link = folder.sharedDocumentsURL else { fatalError("Missing Files URL") }
+            precondition(link.absoluteString == "shareddocuments:" + folder.absoluteString.dropFirst("file:".count))
+            precondition(link.path == folder.path && link.hasDirectoryPath)
+        }
         precondition(!LocalGameLibrary.isLocalFolder(root.appending(path: fake.lastPathComponent)))
         let fm = FileManager.default
         let direct = try await library.importGame(from: test.appending(path: "Novel"))

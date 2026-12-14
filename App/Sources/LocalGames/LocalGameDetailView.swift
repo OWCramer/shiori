@@ -210,23 +210,22 @@ struct LocalGameDetailView: View {
     }
 
     private func actions(_ game: LocalGame) -> some View {
-        GlassEffectContainer(spacing: 12) {
-            HStack(spacing: 12) {
-                Button { games.playLocal(game) } label: {
-                    GameActionLabel(title: "Play", systemImage: "play.fill")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.glassProminent)
-                .tint(.green)
-                .disabled(!games.canPlayLocal(game))
-                Menu {
-                    LocalGameMenuItems(game: game)
-                } label: {
-                    GameActionLabel(title: "More", systemImage: "ellipsis", iconOnly: true)
-                }
-                .buttonStyle(.glass)
-                .buttonBorderShape(.circle)
+        // A shared GlassEffectContainer can swallow taps on the menu row over Play.
+        HStack(spacing: 12) {
+            Button { games.playLocal(game) } label: {
+                GameActionLabel(title: "Play", systemImage: "play.fill")
+                    .frame(maxWidth: .infinity)
             }
+            .buttonStyle(.glassProminent)
+            .tint(.green)
+            .disabled(!games.canPlayLocal(game))
+            Menu {
+                LocalGameMenuItems(game: game)
+            } label: {
+                GameActionLabel(title: "More", systemImage: "ellipsis", iconOnly: true)
+            }
+            .buttonStyle(.glass)
+            .buttonBorderShape(.circle)
         }
         .controlSize(.large)
     }
@@ -243,9 +242,7 @@ struct LocalGameDetailView: View {
             if let size = game.sizeBytes {
                 GamePageValueRow(title: "Game files", value: size.formatted(.byteCount(style: .file)))
             }
-            GamePageRow {
-                Button("Open in Files", systemImage: "folder") { openInFiles(game.folder) }
-            }
+            GameFolderRow(folder: game.folder)
             GamePageRow {
                 Button("Delete Game and Saves", systemImage: "trash", role: .destructive) { confirmingDelete = true }
                     .disabled(games.kirikiriSession?.folder == game.folder)

@@ -14,6 +14,8 @@ Tap **Import Game** in an empty library or **+** on Home or Visual Novels, then 
 
 Shiori copies each import into its own folder with separate saves and play history. Find local games on Home, in Visual Novels and Installed, and in Search. A folder icon marks local copies. When Steam is connected, choose **Filter → Source → Local Games** to see just those games. Open a game’s page to play it, view its files or delete the copy and its saves.
 
+Tap **Open in Files** on the game page or **More (⋯) → Open Folder in Files** to see the installed copy. The game files are in `base` and your saves are in `saves`. If Files opens at its previous location, switch back to Shiori and try again. You can also follow the path under **Open in Files** or choose **More (⋯) → Copy Folder Name** and search for it in Files.
+
 After a successful import, Shiori offers to find a title and cover. Edit the suggested name or enter a VNDB ID or link, tap **Search VNDB**, then preview a match and tap **Use Title & Cover**. Choose **Skip** to keep the import name and generated cover. The game stays in your library even if the search fails.
 
 To match a game later, tap **More (⋯)** beside **Play** on its page and choose **Find Title & Cover**. You can also use **More** on Home or press and hold a local game in the library. Search your library by either the matched title or the original import name. To undo a match, tap **Change Title & Cover** and then **Reset Title & Cover**.

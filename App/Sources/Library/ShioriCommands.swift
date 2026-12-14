@@ -77,7 +77,7 @@ struct ShioriCommands: Commands {
     private func importPatch() { page?.importingPatch = true }
 
     private func openFolder() {
-        if let game = pageGame { openInFiles(games.folder(appID: game.appID, name: game.name)) }
+        if let game = pageGame { games.openInFiles(games.folder(appID: game.appID, name: game.name)) }
     }
 }
 #endif

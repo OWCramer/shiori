@@ -156,6 +156,15 @@ struct ShowcaseShell: View {
         .modifier(DownloadAccessory(game: accessoryGame, open: openDownloads))
         .environment(shell)
         .focusedSceneValue(shell)
+        .alert("Couldn’t Open Files", isPresented: Binding(
+            get: { games.unopenedFolder != nil },
+            set: { if !$0 { games.unopenedFolder = nil } }
+        ), presenting: games.unopenedFolder) { folder in
+            Button("Copy Folder Name") { UIPasteboard.general.string = folder.lastPathComponent }
+            Button("OK", role: .cancel) {}
+        } message: { folder in
+            Text("In Files, tap Browse and go to \(GameFolderRow.path(folder)).")
+        }
         .sheet(isPresented: $shell.showingSettings) { SettingsScreen().environment(shell) }
         .sheet(isPresented: $shell.showingAddGame, onDismiss: showImport) {
             // Reuse the Add sheet. Dismissing at any point after a successful

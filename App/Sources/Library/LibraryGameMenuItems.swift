@@ -31,6 +31,7 @@ struct LibraryGameMenuItems: View {
 /// Shared by the game page, Home and the library’s context menus.
 struct LocalGameMenuItems: View {
     let game: LocalGame
+    @Environment(GameLibrary.self) private var games
     @Environment(ShellModel.self) private var shell
 
     var body: some View {
@@ -41,7 +42,15 @@ struct LocalGameMenuItems: View {
                 Label("Change Title & Cover", systemImage: "pencil")
             }
         }
-        Button("Open in Files", systemImage: "folder") { openInFiles(game.folder) }
+        Button {
+            games.openInFiles(game.folder)
+        } label: {
+            Label("Open Folder in Files", systemImage: "folder")
+        }
+        .menuActionDismissBehavior(.enabled)
+        Button("Copy Folder Name", systemImage: "doc.on.doc") {
+            UIPasteboard.general.string = game.folder.lastPathComponent
+        }
     }
 }
 
@@ -105,7 +114,7 @@ private struct SteamGameMenuItems: View {
         withAnimation { PlayHistory.shared.removeFromContinuePlaying(game.appID) }
     }
     private func syncSaves() { Task { await games.syncAllSaveLocations(appID: game.appID) } }
-    private func openFolder() { openInFiles(games.folder(appID: game.appID, name: game.name)) }
+    private func openFolder() { games.openInFiles(games.folder(appID: game.appID, name: game.name)) }
     private func download() { games.download(game) }
     private func pause() { games.pause(appID: game.appID) }
     private func resume() { games.resume(appID: game.appID, name: game.name) }
