@@ -23,6 +23,7 @@ struct ShowcaseShell: View {
     @Environment(\.scenePhase) private var scenePhase
     @SceneStorage("shellTab") private var savedTab: ShellTab = .home
     @State private var shell = ShellModel()
+    @State private var imported: LocalGame?
 
     /// The download the mini player shows: the running one, else the next in the queue.
     private var accessoryGame: LibraryGame? {
@@ -152,7 +153,9 @@ struct ShowcaseShell: View {
         .environment(shell)
         .focusedSceneValue(shell)
         .sheet(isPresented: $shell.showingSettings) { SettingsScreen().environment(shell) }
-        .sheet(isPresented: $shell.showingAddGame) { AddVisualNovelView().environment(shell) }
+        .sheet(isPresented: $shell.showingAddGame, onDismiss: showImport) {
+            AddVisualNovelView { imported = $0 }
+        }
         .sheet(item: $shell.collectionSheet) { sheet in
             // Sheets don't reliably carry the shell's environment; Add to Collection reads
             // the shell (its New Collection… swaps sheets), which crashed without it.
@@ -170,6 +173,7 @@ struct ShowcaseShell: View {
             .environment(shell)
         }
         .preferredColorScheme(.dark)
+        .task { await LocalGameLibrary.shared.backfillMetadata() }
         .task(id: games.installedRecords.keys.sorted()) { refreshSaves() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { refreshSaves() }
@@ -200,6 +204,15 @@ struct ShowcaseShell: View {
             shell.showingSettings = true
         default: break
         }
+    }
+
+    /// Show the finished import even if a saved filter hides it in the current grid.
+    /// The keyboard can open Add from tabs without a game stack.
+    private func showImport() {
+        guard let imported else { return }
+        self.imported = nil
+        if shell.tab != .visualNovels { shell.select(.home) }
+        shell.importedGame = imported
     }
 
     private func openDownloads() {

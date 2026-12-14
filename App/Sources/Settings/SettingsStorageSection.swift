@@ -14,9 +14,20 @@ struct SettingsStorageSection: View {
     /// How many games get a colour of their own in the bar; the rest share one.
     static let coloured = 6
 
-    private var installed: [GameRecord] {
-        games.installedRecords.values
-            .sorted { $0.sizeBytes > $1.sizeBytes }
+    private struct Item: Identifiable {
+        let id: String
+        let name: String
+        let sizeBytes: UInt64
+    }
+
+    private var installed: [Item] {
+        let steam = games.installedRecords.values.map {
+            Item(id: "game-\($0.appID)", name: $0.name, sizeBytes: $0.sizeBytes)
+        }
+        let local = LocalGameLibrary.shared.games.map {
+            Item(id: "local-\($0.id)", name: "\($0.name) · Local", sizeBytes: $0.sizeBytes ?? 0)
+        }
+        return (steam + local).sorted { $0.sizeBytes > $1.sizeBytes }
     }
 
     private var freeSpace: Int64? {
@@ -48,14 +59,14 @@ struct SettingsStorageSection: View {
             }
             .padding(.vertical, 6)
             .accessibilityElement(children: .combine)
-            ForEach(Array(installed.prefix(Self.coloured).enumerated()), id: \.element.appID) { index, record in
-                StorageGameRow(record: record, colour: StorageBar.colour(index))
+            ForEach(Array(installed.prefix(Self.coloured).enumerated()), id: \.element.id) { index, record in
+                StorageGameRow(name: record.name, sizeBytes: record.sizeBytes, colour: StorageBar.colour(index))
             }
             let rest = Array(installed.dropFirst(Self.coloured))
             if !rest.isEmpty {
                 DisclosureGroup {
-                    ForEach(rest, id: \.appID) { record in
-                        StorageGameRow(record: record, colour: .gray)
+                    ForEach(rest) { record in
+                        StorageGameRow(name: record.name, sizeBytes: record.sizeBytes, colour: .gray)
                     }
                 } label: {
                     LabeledContent("\(rest.count) More Game\(rest.count == 1 ? "" : "s")",

@@ -12,6 +12,38 @@ struct LocalGame: Identifiable, Hashable, Sendable {
     let id: UUID
     let name: String
     let folder: URL
+    let installedAt: Date
+    var sizeBytes: UInt64?
+    var lastPlayed: Date?
+    var removedFromContinuePlaying = false
+
+    // Every import that passes validation today uses this engine.
+    var engine: String { "kirikiri" }
+
+    /// Kept beside this copy's saves, independent of the Steam account and synced history.
+    private struct Metadata: Codable {
+        var sizeBytes: UInt64?
+        var lastPlayed: Date?
+        var removedFromContinuePlaying: Bool
+    }
+
+    fileprivate mutating func loadMetadata() {
+        let url = folder.appending(path: "library.json")
+        guard let info = try? url.resourceValues(forKeys: [.fileResourceTypeKey, .fileSizeKey]),
+              info.fileResourceType == .regular, (info.fileSize ?? 0) <= 4096,
+              let data = try? Data(contentsOf: url),
+              let metadata = try? JSONDecoder().decode(Metadata.self, from: data)
+        else { return }
+        sizeBytes = metadata.sizeBytes.flatMap { $0 <= 64 << 30 ? $0 : nil }
+        lastPlayed = metadata.lastPlayed
+        removedFromContinuePlaying = metadata.removedFromContinuePlaying
+    }
+
+    fileprivate func saveMetadata() {
+        let metadata = Metadata(sizeBytes: sizeBytes, lastPlayed: lastPlayed,
+                                removedFromContinuePlaying: removedFromContinuePlaying)
+        try? JSONEncoder().encode(metadata).write(to: folder.appending(path: "library.json"), options: .atomic)
+    }
 }
 
 @MainActor @Observable
@@ -27,16 +59,19 @@ final class LocalGameLibrary {
     init(root: URL = LocalGameLibrary.gamesDirectory) {
         self.root = root
         let names = (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []
+        var seen = Set<UUID>()
         games = names.compactMap { item in
             let folder = root.appending(path: item, directoryHint: .isDirectory)
             let title = folder.appending(path: "title.txt")
             guard let id = Self.identifier(folder),
                   (try? folder.resourceValues(forKeys: [.fileResourceTypeKey]).fileResourceType) == .directory,
-                  let info = try? title.resourceValues(forKeys: [.fileResourceTypeKey, .fileSizeKey]),
+                  let info = try? title.resourceValues(forKeys: [.fileResourceTypeKey, .fileSizeKey, .creationDateKey]),
                   info.fileResourceType == .regular, (info.fileSize ?? 0) <= 4096,
-                  let name = try? String(contentsOf: title, encoding: .utf8)
+                  let name = try? String(contentsOf: title, encoding: .utf8), seen.insert(id).inserted
             else { return nil }
-            return LocalGame(id: id, name: name, folder: folder)
+            var game = LocalGame(id: id, name: name, folder: folder, installedAt: info.creationDate ?? .distantPast)
+            game.loadMetadata()
+            return game
         }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
@@ -80,9 +115,34 @@ final class LocalGameLibrary {
         return game
     }
 
+    func recordLaunch(_ id: UUID) {
+        update(id) { game in
+            game.lastPlayed = .now
+            game.removedFromContinuePlaying = false
+        }
+    }
+
+    func removeFromContinuePlaying(_ id: UUID) {
+        update(id) { $0.removedFromContinuePlaying = true }
+    }
+
+    /// Older imports have only title.txt. Fill in the missing details without reimporting.
+    func backfill(_ id: UUID, size: UInt64?, latestSave: Date?) {
+        update(id) { game in
+            if game.sizeBytes == nil { game.sizeBytes = size }
+            if game.lastPlayed == nil { game.lastPlayed = latestSave }
+        }
+    }
+
+    private func update(_ id: UUID, change: (inout LocalGame) -> Void) {
+        guard let index = games.firstIndex(where: { $0.id == id }) else { return }
+        change(&games[index])
+        games[index].saveMetadata()
+    }
+
     func remove(_ game: LocalGame) throws {
-        guard let index = games.firstIndex(of: game) else { return }
-        try FileManager.default.removeItem(at: game.folder)
+        guard let index = games.firstIndex(where: { $0.id == game.id }) else { return }
+        try FileManager.default.removeItem(at: games[index].folder)
         games.remove(at: index)
     }
 }
@@ -115,15 +175,20 @@ private enum LocalImport {
 
         var error: NSError?
         var copied: Result<String, Error>?
+        var sizeBytes: UInt64 = 0
+        let report: ZipExtractor.Progress = { written, total, file in
+            sizeBytes = written
+            progress(written, total, file)
+        }
         NSFileCoordinator().coordinate(readingItemAt: source, options: [], error: &error) { url in
             copied = Result {
                 try Task.checkCancellation()
                 switch try url.resourceValues(forKeys: [.fileResourceTypeKey]).fileResourceType {
                 case .directory:
-                    try copyFolder(url, into: contents, progress: progress)
+                    try copyFolder(url, into: contents, progress: report)
                     return source.lastPathComponent
                 case .regular where url.pathExtension.lowercased() == "zip":
-                    try ZipExtractor.extract(url, to: contents, checkGameSize: { try checkSize($0, at: contents) }, progress: progress)
+                    try ZipExtractor.extract(url, to: contents, checkGameSize: { try checkSize($0, at: contents) }, progress: report)
                     return source.deletingPathExtension().lastPathComponent
                 default:
                     throw LocalImportError.layout
@@ -149,8 +214,12 @@ private enum LocalImport {
         try fm.createDirectory(at: root, withIntermediateDirectories: true)
         let folder = root.appending(path: "local-\(id.uuidString)", directoryHint: .isDirectory)
         try Task.checkCancellation()
+        let title = ready.appending(path: "title.txt")
+        let installedAt = (try? title.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast
         try fm.moveItem(at: ready, to: folder)
-        return LocalGame(id: id, name: name, folder: folder)
+        let imported = LocalGame(id: id, name: name, folder: folder, installedAt: installedAt, sizeBytes: sizeBytes)
+        imported.saveMetadata()
+        return imported
     }
 
     /// Unwrap at most one folder. A loose patch.xp3 alone is not a game.

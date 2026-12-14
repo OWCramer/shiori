@@ -23,6 +23,14 @@ struct GameTraits: Equatable {
     /// found none, or nil before the check.
     var engine: String?
 
+    #if os(iOS)
+    init(local game: LocalGame) {
+        plays = .yes
+        engine = game.engine
+        compatibility = nil
+    }
+    #endif
+
     @MainActor
     init(_ game: LibraryGame, games: GameLibrary, engineScans: EngineScanStore, compatibility: CompatibilityStore) {
         let appID = game.appID

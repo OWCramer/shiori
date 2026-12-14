@@ -35,6 +35,11 @@ struct LibraryFilters: Codable, Equatable {
         }
     }
 
+    enum Source: String, Codable, CaseIterable {
+        case steam = "Steam"
+        case local = "Local Games"
+    }
+
     enum Download: String, Codable, CaseIterable, Identifiable {
         case all = "Downloaded or Not"
         case downloaded = "Downloaded"
@@ -47,6 +52,8 @@ struct LibraryFilters: Codable, Equatable {
     /// The engine key for games not checked yet.
     static let uncheckedEngine = "unchecked"
 
+    /// Nil means both sources, including for filters stored before local imports.
+    var source: Source?
     var playability: Playability = .all
     /// Empty: any.
     var compatibility: Set<Compatibility> = []
@@ -57,7 +64,8 @@ struct LibraryFilters: Codable, Equatable {
     var isActive: Bool { self != LibraryFilters() }
 
     /// Whether a game passes every filter.
-    func admits(_ traits: GameTraits, isDownloaded: Bool) -> Bool {
+    func admits(_ traits: GameTraits, isDownloaded: Bool, from source: Source) -> Bool {
+        if let selected = self.source, selected != source { return false }
         switch playability {
         case .all: break
         case .hideUnsupported: if traits.plays == .no { return false }
@@ -76,6 +84,7 @@ struct LibraryFilters: Codable, Equatable {
     /// The active filters in words: "Plays in Shiori, Ren'Py, Artemis".
     var summary: String {
         var parts: [String] = []
+        if let source { parts.append(source.rawValue) }
         if playability != .all { parts.append(playability.rawValue) }
         parts += Compatibility.allCases.filter(compatibility.contains).map { "Compatibility: \($0.rawValue)" }
         parts += engines.sorted().map(Self.engineName)

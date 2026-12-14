@@ -30,7 +30,7 @@ def archive(name, files, compression=zipfile.ZIP_DEFLATED):
 
 direct = [('data.xp3', header)]
 archive('direct.zip', direct, zipfile.ZIP_STORED)
-archive('wrapped.zip', [('Novel/data.xp3', header), ('Novel/game.exe', b'placeholder'), ('__MACOSX/._x', b'')])
+archive('wrapped.zip', [('Novel/data.xp3', header), ('Novel/game.exe', b'placeholder'), ('__MACOSX/._x', b'skipped metadata')])
 archive('multiple.zip', [('A/data.xp3', header), ('B/data.xp3', header)])
 archive('patch.zip', [('patch.xp3', header)])
 archive('bad-header.zip', [('data.xp3', b'bad')])
@@ -68,7 +68,22 @@ import Foundation
         try library.remove(stored)
         let reloaded = LocalGameLibrary(root: root)
         precondition(Set(reloaded.games) == Set([direct, wrapped]))
-        try reloaded.remove(direct)
+        precondition(direct.sizeBytes == 54 && wrapped.sizeBytes == direct.sizeBytes)
+        // A title.txt-only install from an older build remains playable and keeps its saves.
+        try fm.removeItem(at: wrapped.folder.appending(path: "library.json"))
+        let legacy = LocalGameLibrary(root: root)
+        precondition(legacy.games.first { $0.id == wrapped.id }?.sizeBytes == nil)
+        legacy.backfill(wrapped.id, size: wrapped.sizeBytes, latestSave: nil)
+        precondition(Set(LocalGameLibrary(root: root).games) == Set([direct, wrapped]))
+        reloaded.recordLaunch(direct.id)
+        reloaded.removeFromContinuePlaying(direct.id)
+        let history = LocalGameLibrary(root: root)
+        precondition(history.games.first { $0.id == direct.id }?.removedFromContinuePlaying == true)
+        precondition(history.games.first { $0.id == wrapped.id }?.lastPlayed == nil)
+        history.recordLaunch(direct.id)
+        let played = LocalGameLibrary(root: root).games.first { $0.id == direct.id }
+        precondition(played?.lastPlayed != nil && played?.removedFromContinuePlaying == false)
+        try history.remove(direct)
         precondition(fm.fileExists(atPath: save.path))
         for path in ["Unsafe", "multiple.zip", "patch.zip", "bad-header.zip", "escape.zip", "collision.zip", "linked.zip", "corrupt.zip"] {
             do {
@@ -80,7 +95,7 @@ import Foundation
         task.cancel()
         do { _ = try await task.value; fatalError("Imported after cancellation") } catch is CancellationError {}
         precondition(LocalGameLibrary(root: root).games == [wrapped])
-        print("Local imports passed. Folder, stored/deflated ZIP, wrapper, isolated saves, reload, deletion, invalid input and cancellation.")
+        print("Local imports passed. Folder, ZIP, wrapper, isolated history and saves, metadata migration, deletion, invalid input and cancellation.")
         if CommandLine.arguments.count == 3 {
             let game = try await reloaded.importGame(from: URL(filePath: CommandLine.arguments[2]))
             precondition(LocalGameLibrary(root: root).games.contains(game))

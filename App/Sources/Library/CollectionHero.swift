@@ -95,7 +95,7 @@ struct CollectionHero: View {
         .padding(.horizontal, wide ? GamePageMetrics.wideMargin : GamePageMetrics.margin)
         .frame(maxWidth: .infinity)
         .background(alignment: .top) {
-            ExtendedHeroArt(game: lead, bannerHeight: bannerHeight, extensionHeight: extensionHeight, overscroll: overscroll)
+            ExtendedHeroArt(game: .steam(lead), bannerHeight: bannerHeight, extensionHeight: extensionHeight, overscroll: overscroll)
                 .allowsHitTesting(false)
         }
     }

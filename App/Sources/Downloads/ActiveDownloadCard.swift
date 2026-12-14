@@ -20,7 +20,7 @@ struct ActiveDownloadCard: View {
     var body: some View {
         let _ = RenderProbe.hit("ActiveDownloadCard")
         let progress = progress
-        GameLink(game: game) {
+        GameLink(game: .steam(game)) {
             VStack(alignment: .leading, spacing: 14) {
                 GameLogo(game: game, maxWidth: 240, maxHeight: 80, alignment: .leading)
                     .frame(maxWidth: .infinity, alignment: .leading)

@@ -5,7 +5,7 @@
 #if os(iOS)
 import SwiftUI
 
-/// The Search tab: every game you own on Steam, by name or app ID, visual novels first and
+/// The Search tab: every imported or Steam game, by name or Steam app ID, visual novels first and
 /// then the rest of the library. Before typing, the games played most recently.
 struct LibrarySearchScreen: View {
     @Environment(SteamModel.self) private var steam
@@ -13,26 +13,36 @@ struct LibrarySearchScreen: View {
     @State private var query = ""
     @State private var path: [LibraryRoute] = []
 
-    private var matches: [LibraryGame] {
+    private var matches: [LibraryTitle] {
         let query = query.trimmingCharacters(in: .whitespaces)
         guard !query.isEmpty else { return [] }
-        return steam.library.filter { $0.name.localizedCaseInsensitiveContains(query) || String($0.appID) == query }
+        let steamGames = steam.library.filter { LibraryTitle.steam($0).matches(query) }
+        let local = LocalGameLibrary.shared.games.filter { LibraryTitle.local($0).matches(query) }
+        return LibraryTitle.merging(steamGames, with: local)
     }
 
     /// Played or saved, newest first: a start before typing.
-    private var recent: [LibraryGame] {
+    private var recent: [LibraryTitle] {
         let history = PlayHistory.shared
-        return steam.library
-            .compactMap { game in history.lastActivity(game.appID).map { (game, $0.date) } }
+        let titles = steam.library.map(LibraryTitle.steam) + LocalGameLibrary.shared.games.map(LibraryTitle.local)
+        return titles
+            .compactMap { game in game.lastActivity(history).map { (game, $0.date) } }
             .sorted { $0.1 > $1.1 }
             .prefix(12)
             .map(\.0)
     }
 
+    private func isVisualNovel(_ title: LibraryTitle) -> Bool {
+        switch title {
+        case let .steam(game): curation.isVisualNovel(game)
+        case .local: true
+        }
+    }
+
     var body: some View {
         let matches = matches
-        let visualNovels = matches.filter { curation.isVisualNovel($0) }
-        let others = matches.filter { !curation.isVisualNovel($0) }
+        let visualNovels = matches.filter { isVisualNovel($0) }
+        let others = matches.filter { !isVisualNovel($0) }
         let recent = query.isEmpty ? recent : []
         LibraryStack(path: $path) {
             ScrollView {
@@ -57,7 +67,7 @@ struct LibrarySearchScreen: View {
                 }
             }
             .navigationTitle("Search")
-            .searchable(text: $query, prompt: "Your Steam games")
+            .alwaysSearchable(text: $query, prompt: "Your games")
             .libraryDestinations()
         }
     }

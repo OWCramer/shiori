@@ -22,10 +22,10 @@ struct HomeView: View {
 
     var body: some View {
         let _ = RenderProbe.hit("HomeView")
-        let shelves = HomeShelves(library: steam.library, games: games, curation: curation,
+        let shelves = HomeShelves(library: steam.library, local: LocalGameLibrary.shared.games, games: games, curation: curation,
                                   engineScans: engineScans, history: .shared)
         let capsuleWidth = sizeClass == .regular ? ShowcaseMetrics.wideShelfCapsule : ShowcaseMetrics.shelfCapsule
-        LibraryStack(path: $path) {
+        LibraryStack(path: $path, importTab: .home) {
             ScrollView {
                 VStack(alignment: .leading, spacing: ShowcaseMetrics.shelfSpacing) {
                     if let featured = shelves.featured {
@@ -38,7 +38,7 @@ struct HomeView: View {
                     }
                     if !shelves.downloading.isEmpty {
                         HomeShelf(title: "Downloading", destination: .downloads) {
-                            ForEach(shelves.downloading) { LibraryCell(game: $0).frame(width: capsuleWidth) }
+                            ForEach(shelves.downloading) { LibraryCell(game: .steam($0)).frame(width: capsuleWidth) }
                         }
                     }
                     if !shelves.readyToPlay.isEmpty {
@@ -48,7 +48,7 @@ struct HomeView: View {
                     }
                     if !shelves.playsInShiori.isEmpty {
                         HomeShelf(title: "Plays in Shiori") {
-                            ForEach(shelves.playsInShiori.prefix(30)) { LibraryCell(game: $0).frame(width: capsuleWidth) }
+                            ForEach(shelves.playsInShiori.prefix(30)) { LibraryCell(game: .steam($0)).frame(width: capsuleWidth) }
                         }
                     }
                     let series = collectionShelf
@@ -74,7 +74,11 @@ struct HomeView: View {
                 if shelves.isEmpty { HomePlaceholder().frame(maxWidth: .infinity, maxHeight: .infinity) }
             }
             .background {
-                if let featured = shelves.featured { GameBackdrop(game: featured) } else { Color.black.ignoresSafeArea() }
+                if case let .steam(featured) = shelves.featured {
+                    GameBackdrop(game: featured)
+                } else {
+                    Color.black.ignoresSafeArea()
+                }
             }
             .navigationTitle(shelves.featured == nil ? "Home" : "")
             .navigationBarTitleDisplayMode(shelves.featured == nil ? .large : .inline)
@@ -82,11 +86,6 @@ struct HomeView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { ConnectionStatus() }
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    NavigationLink {
-                        LocalGamesView()
-                    } label: {
-                        Label("Local Games", systemImage: "folder")
-                    }
                     Button("Add to Visual Novels", systemImage: "plus", action: shell.addGame)
                     SettingsButton()
                 }
@@ -123,7 +122,7 @@ struct HomeView: View {
     /// `-ShioriOpenGame <appid>` opens that game's screen once the library loads.
     private func openRequestedGame() {
         let appID = UserDefaults.standard.integer(forKey: "ShioriOpenGame")
-        if path.isEmpty, let game = steam.library.first(where: { $0.appID == appID }) { path = [.game(game)] }
+        if path.isEmpty, let game = steam.library.first(where: { $0.appID == appID }) { path = [.game(.steam(game))] }
     }
     #endif
 }

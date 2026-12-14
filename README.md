@@ -8,13 +8,17 @@ Shiori doesn't include or sell any games, and this repository holds no game cont
 
 ## Local Games on iPhone and iPad
 
-Open **Local Games** on the Steam sign-in screen or use the folder button on Home. Choose a folder or ZIP in Files. Select a complete KiriKiri game with `data.xp3` at its root or inside a single enclosing folder. ZIP64 is supported. Installers, password-protected archives and symbolic links are unsupported. Only play [games you trust](SECURITY.md#games-and-patches).
+Tap **+** on Home or Visual Novels, then choose a folder or ZIP under **Import from Files**. When signed out, open **Local Games** on the sign-in screen. Select a complete KiriKiri game with `data.xp3` at its root or inside a single enclosing folder. ZIP64 is supported. Installers, password-protected archives and symbolic links are unsupported. Only play [games you trust](SECURITY.md#games-and-patches).
 
-Shiori copies the game to its own library. Each import gets separate local saves, including two editions of the same game. Local entries are independent of Steam sign-in, ownership records, cloud saves and player reports. Swipe a local entry to delete the imported copy and its saves.
+Shiori copies each import into its own folder with separate saves and play history. When signed in, find local games alongside Steam titles on Home, in Visual Novels and Installed, and in Search. A folder icon marks local copies. To see just those games, choose **Filter → Source → Local Games**. Open a game’s page to play it, view its files or delete the copy and its saves. When signed out, swipe a local entry to delete it.
+
+Imports stay on this device across Steam refreshes and sign-outs. They don’t use Steam ownership records, synced collections, cloud saves or player reports.
 
 Importing a game does not guarantee it can launch. Some Hx titles require the optional local reader in KiriKit and their original Windows executable alongside the archives. The standard KiriKit build still works for ordinary games. To test the optional reader, set `SHIORIKRKR_LOCAL_HX=1` when running KiriKit’s framework build below, then copy the rebuilt framework into Vendor. Existing Steam installs retain their normal compatibility checks.
 
 Run `Scripts/check-local-games.sh` on a Mac with Xcode for generated import fixtures. An optional path to a trusted folder or ZIP adds a private import and reload test without running game scripts.
+
+To preview a mixed library on the iOS simulator, launch a Debug build with `-ShioriScreenshotLibrary YES -ShioriLocalFixtures YES`. This creates an isolated offline library with three local entries, including a second edition of a Steam game. Search for **Cicada Hour** to see both copies. The sample titles contain no playable game data.
 
 ## Engines
 

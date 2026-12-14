@@ -198,11 +198,35 @@ enum ScreenshotLibrary {
                 launches.append(["appID": game.appID, "date": now.addingTimeInterval(-hours * 3600).timeIntervalSinceReferenceDate])
             }
         }
+        #if os(iOS)
+        if UserDefaults.standard.bool(forKey: "ShioriLocalFixtures") {
+            library.append(["appID": 9_100_140, "name": "Beachside Post Office", "isVisualNovel": false])
+        }
+        #endif
         write(library, to: support.appendingPathComponent("library.json"))
         write(scans, to: support.appendingPathComponent("engine-scan-8.json"))
         if let data = try? JSONSerialization.data(withJSONObject: launches) { setKeychainData(data, account: "playHistory") }
         writeCompatibility()
         writePatchList()
+        #if os(iOS)
+        // Opt in to a mixed library with -ShioriLocalFixtures YES. Include a local
+        // edition of a Steam title so accidental name-based merging is easy to spot.
+        if UserDefaults.standard.bool(forKey: "ShioriLocalFixtures") {
+            let names = ["A Postcard from the Moon", "Cicada Hour", "Autumn Letters"]
+            for (index, name) in names.enumerated() {
+                let game = documents.appending(path: "Local Games/local-\(UUID())", directoryHint: .isDirectory)
+                for directory in ["base", "saves"] {
+                    try? fm.createDirectory(at: game.appending(path: directory), withIntermediateDirectories: true)
+                }
+                try? name.write(to: game.appending(path: "title.txt"), atomically: true, encoding: .utf8)
+                if index == 0 {
+                    let history: [String: Any] = ["lastPlayed": now.addingTimeInterval(-3600).timeIntervalSinceReferenceDate,
+                                                  "sizeBytes": 1_250_000_000, "removedFromContinuePlaying": false]
+                    write(history, to: game.appending(path: "library.json"))
+                }
+            }
+        }
+        #endif
     }
 
     private static func drawArt(for game: Game) -> (capsule: URL, header: URL, hero: URL, logo: URL) {

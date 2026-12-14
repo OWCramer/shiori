@@ -7,15 +7,16 @@ import SwiftUI
 
 /// A downloaded game in Settings › Storage: its colour in the bar, name and size.
 struct StorageGameRow: View {
-    let record: GameRecord
+    let name: String
+    let sizeBytes: UInt64
     let colour: Color
 
     var body: some View {
         LabeledContent {
-            Text(record.sizeBytes.formatted(.byteCount(style: .file)))
+            Text(sizeBytes.formatted(.byteCount(style: .file)))
         } label: {
             Label {
-                Text(record.name).lineLimit(1)
+                Text(name).lineLimit(1)
             } icon: {
                 Circle()
                     .fill(colour)

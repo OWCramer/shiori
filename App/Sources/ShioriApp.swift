@@ -238,7 +238,13 @@ struct RootView: View {
             .fullScreenCover(item: $games.kirikiriSession) { session in
                 CoveredGame(art: session.cover) { firstFrame in
                     // A game the engine can't open says so (ShioriKrkrRuntime.unsupportedMessage).
-                    ShioriKrkrGameView(gameFolder: session.folder, onFirstFrame: firstFrame) {
+                    ShioriKrkrGameView(gameFolder: session.folder, onFirstFrame: {
+                        firstFrame()
+                        // Failed imports never reach a playable frame or take over Continue Playing.
+                        if session.appID == 0, let game = LocalGameLibrary.shared.games.first(where: { $0.folder == session.folder }) {
+                            LocalGameLibrary.shared.recordLaunch(game.id)
+                        }
+                    }) {
                         games.kirikiriSession = nil
                         DebugKiriKiriQueue.openNextLater(games)
                     }

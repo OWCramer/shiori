@@ -36,6 +36,9 @@ struct SidebarEngines: Equatable {
             case .unknown: break
             }
         }
+        #if os(iOS)
+        for game in LocalGameLibrary.shared.games { counts[game.engine, default: 0] += 1 }
+        #endif
         var items = counts.map { Item(key: $0.key, count: $0.value) }
             .sorted { $0.count != $1.count ? $0.count > $1.count : $0.title < $1.title }
         if notPlayable > 0 { items.append(Item(key: LibrarySection.notPlayable, count: notPlayable)) }

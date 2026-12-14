@@ -5,13 +5,13 @@
 #if os(iOS)
 /// One tile in a library grid: a game, or a collection's games stacked as one.
 enum LibraryGridItem: Identifiable {
-    case game(LibraryGame)
+    case game(LibraryTitle)
     /// A collection (or sub-group) and its games here, front one first.
     case collection(LibraryCollection, games: [LibraryGame])
 
     var id: String {
         switch self {
-        case let .game(game): "game-\(game.appID)"
+        case let .game(game): game.id
         case let .collection(collection, _): "collection-\(collection.id)"
         }
     }
@@ -19,15 +19,18 @@ enum LibraryGridItem: Identifiable {
     /// The games in this order, with each collection that has two or more of them stacked
     /// into one tile where its first game would be.
     @MainActor
-    static func grouping(_ games: [LibraryGame], collections: LibraryCollections) -> [LibraryGridItem] {
+    static func grouping(_ games: [LibraryTitle], collections: LibraryCollections) -> [LibraryGridItem] {
         var members: [String: [LibraryGame]] = [:]
         for game in games {
-            if let id = collections.collectionOfGame[game.appID] { members[id, default: []].append(game) }
+            if case let .steam(member) = game, let id = collections.collectionOfGame[member.appID] {
+                members[id, default: []].append(member)
+            }
         }
         var items: [LibraryGridItem] = []
         var placed: Set<String> = []
         for game in games {
-            guard let id = collections.collectionOfGame[game.appID], let here = members[id], here.count > 1,
+            guard let appID = game.steamID, let id = collections.collectionOfGame[appID],
+                  let here = members[id], here.count > 1,
                   let collection = collections.collection(id: id)
             else {
                 items.append(.game(game))
@@ -44,14 +47,14 @@ enum LibraryGridItem: Identifiable {
         var items: [(first: Int, item: LibraryGridItem)] = []
         let position = Dictionary(collection.inReleaseOrder.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
         for appID in collection.games {
-            if let game = library[appID] { items.append((position[appID] ?? .max, .game(game))) }
+            if let game = library[appID] { items.append((position[appID] ?? .max, .game(.steam(game)))) }
         }
         for sub in collection.subgroups {
             let games = sub.games.compactMap { library[$0] }
             if games.count > 1 {
                 items.append((sub.games.compactMap { position[$0] }.min() ?? .max, .collection(sub, games: games)))
             } else if let only = games.first {
-                items.append((position[only.appID] ?? .max, .game(only)))
+                items.append((position[only.appID] ?? .max, .game(.steam(only))))
             }
         }
         return items.sorted { $0.first < $1.first }.map(\.item)
