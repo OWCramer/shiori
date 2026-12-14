@@ -32,7 +32,7 @@ struct LocalGamesView: View {
             } header: {
                 Text("Import from Files")
             } footer: {
-                Text("Choose a KiriKiri game you own. Only play games from sources you trust. Their scripts can access Shiori’s files and saved credentials.")
+                Text("Choose a game you own. Only play games from sources you trust. Their scripts can access Shiori’s files and saved credentials.")
             }
 
             if !library.games.isEmpty {

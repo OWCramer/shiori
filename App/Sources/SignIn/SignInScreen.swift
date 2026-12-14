@@ -80,7 +80,7 @@ struct SignInScreen: View {
             }
             .buttonStyle(.glass)
             .controlSize(.large)
-            .accessibilityHint("Import and play KiriKiri games without signing in.")
+            .accessibilityHint("Import and play games without signing in.")
         }
     }
 
