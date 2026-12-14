@@ -18,7 +18,7 @@ Tap **Open in Files** on the game page or **More (⋯) → Open Folder in Files*
 
 After a successful import, Shiori offers to find a title and cover. Edit the suggested name or enter a VNDB ID or link, tap **Search VNDB**, then preview a match and tap **Use Title & Cover**. Choose **Skip** to keep the import name and generated cover. The game stays in your library even if the search fails.
 
-To match a game later, tap **More (⋯)** beside **Play** on its page and choose **Find Title & Cover**. You can also use **More** on Home or press and hold a local game in the library. Search your library by either the matched title or the original import name. To undo a match, tap **Change Title & Cover** and then **Reset Title & Cover**.
+To add or change a match, tap **More (⋯)** beside **Play** and choose **Edit Title & Cover**. You can also use **More** on Home or press and hold a local game in the library. Search your library by either the matched title or the original import name. To undo a match, choose **Reset Title & Cover** in the editor.
 
 Only submitting a search sends the query to [VNDB](https://api.vndb.org/kana). No account or API key is needed. Shiori shows covers with at least one rating and no flags for sexual content or violence. The selected title and cover are stored with that import for offline use. Artwork belongs to its respective creators.
 

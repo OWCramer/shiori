@@ -35,12 +35,8 @@ struct LocalGameMenuItems: View {
     @Environment(ShellModel.self) private var shell
 
     var body: some View {
-        Button { shell.matchingLocalGame = game } label: {
-            if game.artwork == nil {
-                Label("Find Title & Cover", systemImage: "magnifyingglass")
-            } else {
-                Label("Change Title & Cover", systemImage: "pencil")
-            }
+        Button("Edit Title & Cover", systemImage: "pencil") {
+            shell.matchingLocalGame = game
         }
         Button {
             games.openInFiles(game.folder)
