@@ -22,6 +22,7 @@ struct LocalGameMatchLabel: View {
 /// local. Only submitting the editable query starts a lookup.
 struct LocalArtworkPicker: View {
     let game: LocalGame
+    private let afterImport: Bool
     @Environment(\.dismiss) private var dismiss
     @State private var query: String
     @State private var matches: [VNDBArtwork.Match] = []
@@ -36,8 +37,9 @@ struct LocalArtworkPicker: View {
         let page: Int
     }
 
-    init(game: LocalGame) {
+    init(game: LocalGame, afterImport: Bool = false) {
         self.game = game
+        self.afterImport = afterImport
         _query = State(initialValue: game.name)
     }
 
@@ -62,7 +64,22 @@ struct LocalArtworkPicker: View {
                     Button("Search VNDB", systemImage: "magnifyingglass") { search() }
                         .disabled(request != nil || trimmed.isEmpty)
                 } header: {
-                    Text("Find your game")
+                    if afterImport {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Label {
+                                Text("Game Imported").font(.headline).foregroundStyle(.primary)
+                            } icon: {
+                                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                            }
+                            Text("“\(game.importName)” is in your library. Find its title and cover now or skip this step and match it later.")
+                                .font(.subheadline)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .textCase(nil)
+                        .padding(.bottom, 6)
+                    } else {
+                        Text("Find your game")
+                    }
                 } footer: {
                     Text("Enter a title, VNDB ID or link. Searching sends your query to VNDB. Your game files stay on this device.")
                 }
@@ -116,7 +133,11 @@ struct LocalArtworkPicker: View {
             .scrollDismissesKeyboard(.immediately)
             .navigationTitle("Title & Cover")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(afterImport ? "Skip" : "Cancel") { dismiss() }
+                }
+            }
             .navigationDestination(for: VNDBArtwork.Match.self) { match in
                 CoverPreview(gameID: game.id, match: match) { dismiss() }
             }

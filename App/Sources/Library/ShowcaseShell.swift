@@ -154,7 +154,13 @@ struct ShowcaseShell: View {
         .focusedSceneValue(shell)
         .sheet(isPresented: $shell.showingSettings) { SettingsScreen().environment(shell) }
         .sheet(isPresented: $shell.showingAddGame, onDismiss: showImport) {
-            AddVisualNovelView { imported = $0 }
+            // Reuse the Add sheet. Dismissing at any point after a successful
+            // import opens its page, whether the player matched it or skipped.
+            if let imported {
+                LocalArtworkPicker(game: imported, afterImport: true)
+            } else {
+                AddVisualNovelView { imported = $0 }
+            }
         }
         .sheet(item: $shell.collectionSheet) { sheet in
             // Sheets don't reliably carry the shell's environment; Add to Collection reads
@@ -212,7 +218,7 @@ struct ShowcaseShell: View {
         guard let imported else { return }
         self.imported = nil
         if shell.tab != .visualNovels { shell.select(.home) }
-        shell.importedGame = imported
+        shell.importedGame = LocalGameLibrary.shared.games.first { $0.id == imported.id }
     }
 
     private func openDownloads() {

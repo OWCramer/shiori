@@ -26,10 +26,7 @@ struct AddVisualNovelView: View {
         NavigationStack {
             List {
                 if query.isEmpty || importing {
-                    LocalGameImportSection(errorMessage: $errorMessage) { game in
-                        onImported(game)
-                        dismiss()
-                    }
+                    LocalGameImportSection(errorMessage: $errorMessage, onImported: onImported)
                 }
                 if !candidates.isEmpty {
                     Section("From Steam") {

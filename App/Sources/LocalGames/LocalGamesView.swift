@@ -11,12 +11,13 @@ struct LocalGamesView: View {
     @Environment(GameLibrary.self) private var games
     private let library = LocalGameLibrary.shared
     @State private var removing: LocalGame?
+    @State private var imported: LocalGame?
     @State private var choosingMatch: LocalGame?
     @State private var errorMessage: String?
 
     var body: some View {
         List {
-            LocalGameImportSection(errorMessage: $errorMessage)
+            LocalGameImportSection(errorMessage: $errorMessage) { imported = $0 }
             if !library.games.isEmpty {
                 Section {
                     ForEach(library.games) { game in
@@ -59,6 +60,7 @@ struct LocalGamesView: View {
             }
         }
         .navigationTitle("Local Games")
+        .sheet(item: $imported) { LocalArtworkPicker(game: $0, afterImport: true) }
         .sheet(item: $choosingMatch) { LocalArtworkPicker(game: $0) }
         .navigationBarBackButtonHidden(library.progress != nil)
         .alert("Delete Game and Saves?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
@@ -78,7 +80,7 @@ struct LocalGamesView: View {
 /// Shared by the library’s Add sheet and the signed-out list. Import never launches a game.
 struct LocalGameImportSection: View {
     @Binding var errorMessage: String?
-    var onImported: (LocalGame) -> Void = { _ in }
+    let onImported: (LocalGame) -> Void
     private let library = LocalGameLibrary.shared
     @State private var picking = false
     @State private var type: UTType = .folder
