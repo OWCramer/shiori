@@ -30,6 +30,7 @@ struct SavesSection: View {
         GamePageSection(title: "Saves", footer: footer) {
             lastPlayedRow
             saveCountRow
+            #if !SHIORI_ALTSTORE
             GamePageRow {
                 VStack(alignment: .leading, spacing: 2) {
                     Toggle(isOn: $iCloud) { Label("iCloud", systemImage: "icloud") }
@@ -40,6 +41,7 @@ struct SavesSection: View {
                     }
                 }
             }
+            #endif
             steamCloudRow
             GamePageRow {
                 Button(action: syncNow) {
@@ -50,7 +52,7 @@ struct SavesSection: View {
                     }
                     .contentShape(.rect)
                 }
-                .disabled(syncing)
+                .disabled(syncing || !games.canSyncSaves(appID, steamEnabled: steamCloud))
             }
             GamePageRow {
                 Button(role: .destructive) { confirmingErase = true } label: {
@@ -129,7 +131,8 @@ struct SavesSection: View {
     }
 
     private var footer: String {
-        "If two devices change the same save, the older copy goes to saves/conflicts."
+        if !games.canSyncSaves(appID, steamEnabled: steamCloud) { return "Saves stay on this device." }
+        return "If two devices change the same save, the older copy goes to saves/conflicts."
     }
 
     private func syncColour(_ state: GameLibrary.SaveSyncState?) -> Color {
@@ -155,7 +158,9 @@ struct SavesSection: View {
     }
 
     private var eraseMessage: String {
-        let base = "Saves, settings and read text are erased here, in iCloud and on your other devices."
+        let base = SaveSync.supportsICloud
+            ? "Saves, settings and read text are erased here, in iCloud and on your other devices."
+            : "Saves, settings and read text are erased on this device."
         return engineUsesSteamCloud && steamCloud ? base + " Steam Cloud saves download again when you play." : base
     }
 

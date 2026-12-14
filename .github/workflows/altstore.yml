@@ -1,0 +1,45 @@
+name: AltStore Classic
+
+# Always build a candidate for review. No signing credentials or publish permissions.
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "build-altstore-*"
+
+permissions:
+  contents: read
+
+jobs:
+  player:
+    runs-on: xcode-27
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check the source generator
+        run: python3 -B -m unittest discover -s Scripts/altstore -v
+      - name: Set up native build tools
+        run: |
+          xcodebuild -version
+          for tool in cmake ninja xcodegen nasm; do
+            command -v "$tool" || brew install "$tool"
+          done
+          rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+      - name: Build the iOS runtimes
+        run: Scripts/altstore/prepare.sh
+      - name: Build and check the player
+        run: Scripts/altstore/build.sh
+      - name: Save the candidate for review
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Shiori-AltStore-${{ github.sha }}
+          path: |
+            build/altstore/export/Shiori.ipa
+            build/altstore/export/Icon.png
+            build/altstore/export/SHA256SUMS
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7

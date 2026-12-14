@@ -76,7 +76,7 @@ struct ShioriApp: App {
                 .task(id: steam.isLoggedOn) { if steam.isLoggedOn, !Self.screenshotLibrary { await games.catchUpSteamCloudAll() } }
                 .task { await compatibility.refresh() }
                 .task { await patchList.refresh() }
-                #if os(iOS)
+                #if os(iOS) && !SHIORI_ALTSTORE
                 // A game's clock left running last time: that session ended unexpectedly.
                 .task { PlayerReports.shared.recoverUnfinishedSession() }
                 #endif
@@ -160,7 +160,7 @@ extension ShioriApp {
 }
 
 struct RootView: View {
-    #if os(iOS)
+    #if os(iOS) && !SHIORI_ALTSTORE
     private var reportQuestion: PlayerReports.Question? { PlayerReports.shared.question }
     #endif
     @Environment(SteamModel.self) private var steam
@@ -175,7 +175,7 @@ struct RootView: View {
     var body: some View {
         @Bindable var games = games
         content
-            #if os(iOS)
+            #if os(iOS) && !SHIORI_ALTSTORE
             // Share Compatibility Data: a game's play time runs while it's open, and after half
             // an hour of it, one question.
             .onChange(of: games.runningGameAppID) { old, new in
