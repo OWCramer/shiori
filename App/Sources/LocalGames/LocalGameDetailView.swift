@@ -6,7 +6,7 @@
 import Kingfisher
 import SwiftUI
 
-/// Shared by the library's capsules and the signed-out list.
+/// Shared by the library's capsules and the title and cover picker.
 struct LocalGameCover: View {
     let game: LocalGame
 

@@ -22,10 +22,6 @@ struct SignInScreen: View {
     /// The step to show: Steam's, or one picked with `-ShioriSignInPreview` (Debug).
     private var step: SignInStep { SignInPreview.step ?? SignInStep(steam.signIn, method: method) }
 
-    private var isForm: Bool {
-        if case .form = step { true } else { false }
-    }
-
     var body: some View {
         ScrollView {
             Group {
@@ -39,8 +35,9 @@ struct SignInScreen: View {
                     .frame(maxWidth: 900)
                 } else {
                     VStack(spacing: 28) {
-                        // On a phone, what Shiori does shows with the form; the QR code and later steps need the room.
-                        SignInIntro(alignment: .center, showsFeatures: isForm)
+                        if size.height >= 760 {
+                            SignInIntro(alignment: .center, showsFeatures: false)
+                        }
                         card
                     }
                     .frame(maxWidth: 440)
@@ -57,31 +54,18 @@ struct SignInScreen: View {
         .background { SignInBackdrop() }
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
         .preferredColorScheme(.dark)
-        .onAppear { if method == .qr, case .idle = steam.signIn { startQR() } }
-        // Back to idle on the QR code without being signed in: fetch a new code rather than
-        // wait on nothing.
+        .task {
+            guard SignInPreview.step == nil, !steam.hasAccount else { return }
+            await steam.adoptSyncedSession(requested: true)
+            if !Task.isCancelled, method == .qr, case .idle = steam.signIn { startQR() }
+        }
         .onChange(of: steam.signIn) { _, signIn in
             if method == .qr, case .idle = signIn { startQR() }
-        }
-        // Leaving with a QR code up (signed in some other way): stop asking Steam about it.
-        .onDisappear {
-            if method == .qr, case .qr = steam.signIn { steam.cancelSignIn() }
         }
     }
 
     private var card: some View {
-        VStack(spacing: 18) {
-            SignInStepCard(step: step, useAccountName: useAccountName, useQR: useQR)
-            NavigationLink {
-                LocalGamesView()
-            } label: {
-                Label("Local Games", systemImage: "folder")
-                    .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.glass)
-            .controlSize(.large)
-            .accessibilityHint("Import and play games without signing in.")
-        }
+        SignInStepCard(step: step, useAccountName: useAccountName, useQR: useQR)
     }
 
     private func useAccountName() {
@@ -98,6 +82,32 @@ struct SignInScreen: View {
     private func startQR() {
         guard SignInPreview.step == nil, !steam.isLoggedOn, !steam.hasStoredSession else { return }
         steam.startQRSignIn()
+    }
+}
+
+/// The same connection flow is available before onboarding and inside Settings.
+/// Closing it abandons just this attempt, including any pending Steam Guard prompt.
+struct SteamSignInSheet: View {
+    @Environment(SteamModel.self) private var steam
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            SignInScreen()
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Cancel") { dismiss() }
+                    }
+                }
+        }
+        .preferredColorScheme(.dark)
+        .onChange(of: steam.hasAccount, initial: true) { _, connected in
+            if connected { dismiss() }
+        }
+        .onDisappear {
+            if !steam.hasAccount { steam.cancelSignIn() }
+        }
     }
 }
 #endif

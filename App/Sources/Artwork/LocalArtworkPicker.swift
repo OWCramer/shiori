@@ -5,7 +5,7 @@
 #if os(iOS)
 import SwiftUI
 
-/// The action stays visible both on the game page and in the signed-out list.
+/// The game page offers the same match action with or without a Steam account.
 struct LocalGameMatchLabel: View {
     let game: LocalGame
 

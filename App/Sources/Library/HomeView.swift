@@ -64,6 +64,7 @@ struct HomeView: View {
                         HomeVisualNovels(games: shelves.visualNovels)
                     }
                 }
+                .frame(maxWidth: .infinity)
                 .padding(.top, shelves.featured == nil ? 8 : 0)
                 .padding(.bottom, ShowcaseMetrics.shelfSpacing)
             }

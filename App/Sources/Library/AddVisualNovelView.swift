@@ -22,28 +22,16 @@ struct AddVisualNovelView: View {
 
     var body: some View {
         let importing = LocalGameLibrary.shared.progress != nil
-        let candidates = candidates
         NavigationStack {
-            List {
-                if query.isEmpty || importing {
-                    LocalGameImportSection(errorMessage: $errorMessage, onImported: onImported)
-                }
-                if !candidates.isEmpty {
-                    Section("From Steam") {
-                        ForEach(candidates) { game in
-                            row(game)
-                        }
-                    }
-                }
-            }
-            .overlay {
-                if !query.isEmpty, candidates.isEmpty, !importing {
-                    ContentUnavailableView.search(text: query)
+            Group {
+                if steam.hasAccount {
+                    mixedLibrary(importing: importing)
+                } else {
+                    List { importSection }
                 }
             }
             .localGameAlert($errorMessage)
-            .alwaysSearchable(text: $query, prompt: "Your Steam games")
-            .navigationTitle("Add to Visual Novels")
+            .navigationTitle(steam.hasAccount ? "Add to Visual Novels" : "Import Game")
             .inlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -53,6 +41,30 @@ struct AddVisualNovelView: View {
             }
         }
         .interactiveDismissDisabled(importing)
+    }
+
+    private var importSection: some View {
+        LocalGameImportSection(errorMessage: $errorMessage, onImported: onImported)
+    }
+
+    private func mixedLibrary(importing: Bool) -> some View {
+        let candidates = candidates
+        return List {
+            if query.isEmpty || importing { importSection }
+            if !candidates.isEmpty {
+                Section("From Steam") {
+                    ForEach(candidates) { game in
+                        row(game)
+                    }
+                }
+            }
+        }
+        .overlay {
+            if !query.isEmpty, candidates.isEmpty, !importing {
+                ContentUnavailableView.search(text: query)
+            }
+        }
+        .alwaysSearchable(text: $query, prompt: "Your Steam games")
     }
 
     private func row(_ game: LibraryGame) -> some View {

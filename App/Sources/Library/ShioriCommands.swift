@@ -10,6 +10,7 @@ import SwiftUI
 /// library's sections.
 struct ShioriCommands: Commands {
     let games: GameLibrary
+    let steam: SteamModel
     @FocusedValue(ShellModel.self) private var shell
     @FocusedValue(GamePageModel.self) private var page
 
@@ -56,8 +57,10 @@ struct ShioriCommands: Commands {
                 .keyboardShortcut("3", modifiers: .command)
             Button("Recently Played") { shell?.select(.recentlyPlayed) }
                 .keyboardShortcut("4", modifiers: .command)
-            Button("Downloads") { shell?.select(.downloads) }
-                .keyboardShortcut("5", modifiers: .command)
+            if steam.hasAccount {
+                Button("Downloads") { shell?.select(.downloads) }
+                    .keyboardShortcut("5", modifiers: .command)
+            }
             Divider()
             Button("Search") { shell?.select(.search) }
                 .keyboardShortcut("f", modifiers: .command)

@@ -193,7 +193,7 @@ enum ScreenshotLibrary {
                 scans[String(game.appID)] = ["engine": match, "installSize": UInt64(game.sizeGB * 1_000_000_000),
                                              "scannedAt": now.timeIntervalSinceReferenceDate]
             }
-            if game.installed { install(game, now: now) }
+            if game.installed, !SignInPreview.showsWelcome { install(game, now: now) }
             if let hours = game.playedHoursAgo {
                 launches.append(["appID": game.appID, "date": now.addingTimeInterval(-hours * 3600).timeIntervalSinceReferenceDate])
             }

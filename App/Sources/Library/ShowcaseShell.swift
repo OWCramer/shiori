@@ -87,11 +87,13 @@ struct ShowcaseShell: View {
                 .customizationID("recentlyPlayed")
                 .defaultVisibility(.hidden, for: .tabBar)
             }
-            Tab("Downloads", systemImage: "arrow.down.circle.fill", value: ShellTab.downloads) {
-                DownloadsScreen()
+            if steam.hasAccount {
+                Tab("Downloads", systemImage: "arrow.down.circle.fill", value: ShellTab.downloads) {
+                    DownloadsScreen()
+                }
+                .badge(games.downloadItems.count + patchInstaller.jobs.count)
+                .customizationID("downloads")
             }
-            .badge(games.downloadItems.count + patchInstaller.jobs.count)
-            .customizationID("downloads")
             // The sidebar's own sections: in the tab bar they'd push Search into More.
             if usesSidebar {
                 TabSection("Engines") {
@@ -105,27 +107,29 @@ struct ShowcaseShell: View {
                 }
                 .customizationID("engines")
                 .defaultVisibility(.hidden, for: .tabBar)
-                // Collections: each one's page, and All Collections to look after them. A
-                // capsule dragged onto one joins it.
-                TabSection("Collections") {
-                    Tab("All Collections", systemImage: "square.stack.3d.up.fill", value: ShellTab.collections) {
-                        CollectionsTab()
-                    }
-                    .customizationID("collections")
-                    ForEach(collections.collections) { collection in
-                        Tab(collection.name, systemImage: "square.stack", value: ShellTab.collection(collection.id)) {
-                            CollectionTab(collectionID: collection.id)
+                if steam.hasAccount {
+                    // Collections: each one's page, and All Collections to look after them. A
+                    // capsule dragged onto one joins it.
+                    TabSection("Collections") {
+                        Tab("All Collections", systemImage: "square.stack.3d.up.fill", value: ShellTab.collections) {
+                            CollectionsTab()
                         }
-                        .badge(collection.allGames.count)
-                        .customizationID("collection-\(collection.id)")
-                        .dropDestination(for: String.self) { items in
-                            let games = items.compactMap(GameDrag.appID)
-                            if !games.isEmpty { withAnimation { collections.add(games, to: collection.id) } }
+                        .customizationID("collections")
+                        ForEach(collections.collections) { collection in
+                            Tab(collection.name, systemImage: "square.stack", value: ShellTab.collection(collection.id)) {
+                                CollectionTab(collectionID: collection.id)
+                            }
+                            .badge(collection.allGames.count)
+                            .customizationID("collection-\(collection.id)")
+                            .dropDestination(for: String.self) { items in
+                                let games = items.compactMap(GameDrag.appID)
+                                if !games.isEmpty { withAnimation { collections.add(games, to: collection.id) } }
+                            }
                         }
                     }
+                    .customizationID("collectionsSection")
+                    .defaultVisibility(.hidden, for: .tabBar)
                 }
-                .customizationID("collectionsSection")
-                .defaultVisibility(.hidden, for: .tabBar)
                 Tab("Settings", systemImage: "gearshape.fill", value: ShellTab.settings) {
                     SettingsScreen(isTab: true)
                 }
@@ -185,6 +189,9 @@ struct ShowcaseShell: View {
             if phase == .active { refreshSaves() }
         }
         .onAppear(perform: restoreTab)
+        .onChange(of: steam.hasAccount) { _, connected in
+            if !connected { selectAvailableTab() }
+        }
         .onChange(of: shell.tab) { _, tab in savedTab = tab }
         .onChange(of: usesSidebar, initial: true) { _, sidebar in sidebarChanged(sidebar) }
         // A sidebar item that went away (an engine no game uses any more) goes back Home.
@@ -222,7 +229,15 @@ struct ShowcaseShell: View {
     }
 
     private func openDownloads() {
-        shell.select(.downloads)
+        if steam.hasAccount { shell.select(.downloads) }
+    }
+
+    private func selectAvailableTab() {
+        guard !steam.hasAccount else { return }
+        switch shell.tab {
+        case .downloads, .collections, .collection: shell.select(.home)
+        default: break
+        }
     }
 
     private func refreshSaves() {
@@ -249,6 +264,7 @@ struct ShowcaseShell: View {
             }
         }
         #endif
+        selectAvailableTab()
     }
 }
 #endif

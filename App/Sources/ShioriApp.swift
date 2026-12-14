@@ -132,7 +132,7 @@ struct ShioriApp: App {
             }
         }
         #if os(iOS)
-        .commands { ShioriCommands(games: games) }
+        .commands { ShioriCommands(games: games, steam: steam) }
         #endif
     }
 }
@@ -270,34 +270,24 @@ struct RootView: View {
             || games.catSystemSession != nil || games.kirikiriSession != nil
     }
 
-    /// `-ShioriPreviewLibrary` (debug): the library from its on-disk cache without signing in,
-    /// to look at the screens in a simulator with no Steam account.
-    private static var previewLibrary: Bool {
-        #if DEBUG
-        UserDefaults.standard.bool(forKey: "ShioriPreviewLibrary")
-        #else
-        false
-        #endif
-    }
-
     /// `-ShioriSignInPreview` with the screenshot library: the sign-in screen over its
     /// signed-in look, so every shot comes from the one offline mode.
     private static var screenshotSignIn: Bool {
         #if DEBUG
-        ScreenshotLibrary.isOn && SignInPreview.step != nil
+        ScreenshotLibrary.isOn && !SignInPreview.showsWelcome && SignInPreview.step != nil
         #else
         false
         #endif
     }
 
     @ViewBuilder private var content: some View {
-        if (steam.isLoggedOn || steam.hasStoredSession || Self.previewLibrary) && !Self.screenshotSignIn {
+        if (steam.hasAccount || steam.prefersLocalLibrary) && !Self.screenshotSignIn {
             #if os(tvOS)
             // Apple TV has its own library (design A, Phase 15), the same for remote and pad.
             TVHomeView()
             #else
             // With a controller in hand the library becomes a console-style launcher.
-            if controllers.isActive {
+            if steam.hasAccount && controllers.isActive {
                 LauncherView()
             } else {
                 ShowcaseShell()
@@ -308,12 +298,11 @@ struct RootView: View {
             #if os(tvOS)
             SignInView()
             #else
-            NavigationStack {
-                SignInScreen()
-                    .toolbar(.hidden, for: .navigationBar)
-                    .modifier(DebugCanvas())
+            if Self.screenshotSignIn {
+                SignInScreen().modifier(DebugCanvas())
+            } else {
+                WelcomeScreen().modifier(DebugCanvas())
             }
-            .preferredColorScheme(.dark)
             #endif
         }
     }
