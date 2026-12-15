@@ -12,6 +12,10 @@ final class ShellModel {
     var tab: ShellTab = .home
     var showingSettings = false
     var showingAddGame = false
+    #if os(iOS)
+    var importedGame: LocalGame?
+    var matchingLocalGame: LocalGame?
+    #endif
     /// A collection sheet: Add to Collection, New Collection, or a collection's editor.
     var collectionSheet: CollectionSheet?
     /// The iPad's sidebar is showing sections (regular width): Settings is one of them there

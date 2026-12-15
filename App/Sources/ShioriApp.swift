@@ -132,7 +132,7 @@ struct ShioriApp: App {
             }
         }
         #if os(iOS)
-        .commands { ShioriCommands(games: games) }
+        .commands { ShioriCommands(games: games, steam: steam) }
         #endif
     }
 }
@@ -238,7 +238,13 @@ struct RootView: View {
             .fullScreenCover(item: $games.kirikiriSession) { session in
                 CoveredGame(art: session.cover) { firstFrame in
                     // A game the engine can't open says so (ShioriKrkrRuntime.unsupportedMessage).
-                    ShioriKrkrGameView(gameFolder: session.folder, onFirstFrame: firstFrame) {
+                    ShioriKrkrGameView(gameFolder: session.folder, onFirstFrame: {
+                        firstFrame()
+                        // Failed imports never reach a playable frame or take over Continue Playing.
+                        if session.appID == 0, let game = LocalGameLibrary.shared.games.first(where: { $0.folder == session.folder }) {
+                            LocalGameLibrary.shared.recordLaunch(game.id)
+                        }
+                    }) {
                         games.kirikiriSession = nil
                         DebugKiriKiriQueue.openNextLater(games)
                     }
@@ -264,34 +270,24 @@ struct RootView: View {
             || games.catSystemSession != nil || games.kirikiriSession != nil
     }
 
-    /// `-ShioriPreviewLibrary` (debug): the library from its on-disk cache without signing in,
-    /// to look at the screens in a simulator with no Steam account.
-    private static var previewLibrary: Bool {
-        #if DEBUG
-        UserDefaults.standard.bool(forKey: "ShioriPreviewLibrary")
-        #else
-        false
-        #endif
-    }
-
     /// `-ShioriSignInPreview` with the screenshot library: the sign-in screen over its
     /// signed-in look, so every shot comes from the one offline mode.
     private static var screenshotSignIn: Bool {
         #if DEBUG
-        ScreenshotLibrary.isOn && SignInPreview.step != nil
+        ScreenshotLibrary.isOn && !SignInPreview.showsWelcome && SignInPreview.step != nil
         #else
         false
         #endif
     }
 
     @ViewBuilder private var content: some View {
-        if (steam.isLoggedOn || steam.hasStoredSession || Self.previewLibrary) && !Self.screenshotSignIn {
+        if (steam.hasAccount || steam.prefersLocalLibrary) && !Self.screenshotSignIn {
             #if os(tvOS)
             // Apple TV has its own library (design A, Phase 15), the same for remote and pad.
             TVHomeView()
             #else
             // With a controller in hand the library becomes a console-style launcher.
-            if controllers.isActive {
+            if steam.hasAccount && controllers.isActive {
                 LauncherView()
             } else {
                 ShowcaseShell()
@@ -302,8 +298,11 @@ struct RootView: View {
             #if os(tvOS)
             SignInView()
             #else
-            SignInScreen()
-                .modifier(DebugCanvas())
+            if Self.screenshotSignIn {
+                SignInScreen().modifier(DebugCanvas())
+            } else {
+                WelcomeScreen().modifier(DebugCanvas())
+            }
             #endif
         }
     }

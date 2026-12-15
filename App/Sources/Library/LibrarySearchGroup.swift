@@ -8,7 +8,7 @@ import SwiftUI
 /// A titled group of search results, with how many there are.
 struct LibrarySearchGroup: View {
     let title: String
-    let games: [LibraryGame]
+    let games: [LibraryTitle]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {

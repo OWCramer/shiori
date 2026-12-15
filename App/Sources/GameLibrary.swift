@@ -110,6 +110,20 @@ final class GameLibrary {
     /// Downloads paused because the app went to the background, to restart on return.
     private var resumeOnForeground: [UInt32: String] = [:]
 
+    #if os(iOS)
+    var unopenedFolder: URL?
+
+    func openInFiles(_ folder: URL) {
+        // Let the menu action return before switching apps.
+        Task {
+            guard let url = folder.sharedDocumentsURL, await UIApplication.shared.open(url, options: [:]) else {
+                unopenedFolder = folder
+                return
+            }
+        }
+    }
+    #endif
+
     static var gamesDirectory: URL {
         URL.shioriDocuments.appendingPathComponent("Games", isDirectory: true)
     }

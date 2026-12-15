@@ -114,8 +114,8 @@ targets:
         product: ArtemisKit
       - package: Kingfisher
       # Shiori's KiriKiri engine (krkr2's core with Shiori's environment and Metal compositor;
-      # Phase 23), as one dynamic framework (Scripts/krkr2/build-framework.sh) exporting only
-      # shiorikrkr.h. Embedded but not linked: it is opened with dlopen when a game starts.
+      # Phase 23), built by Scripts/build-kirikit.sh with local Hx support.
+      # The upstream loader opens the embedded framework with dlopen when a game starts.
       - package: KiriKit
         product: CKiriKit
       - package: KiriKit

@@ -11,7 +11,9 @@ struct LibraryGridPlaceholder: View {
     @Environment(SteamModel.self) private var steam
 
     var body: some View {
-        if steam.isLoadingLibrary, steam.library.isEmpty {
+        if !steam.hasAccount, section == .visualNovels || section == .installed {
+            EmptyLocalLibrary()
+        } else if steam.isLoadingLibrary, steam.library.isEmpty {
             VStack(spacing: 12) {
                 ProgressView()
                 Text("Loading library…").foregroundStyle(.secondary).fixedSize()

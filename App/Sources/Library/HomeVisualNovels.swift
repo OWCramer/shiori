@@ -7,7 +7,7 @@ import SwiftUI
 
 /// The start of the Visual Novels tab on Home, with Show All.
 struct HomeVisualNovels: View {
-    let games: [LibraryGame]
+    let games: [LibraryTitle]
     @Environment(ShellModel.self) private var shell
     @Environment(\.horizontalSizeClass) private var sizeClass
 

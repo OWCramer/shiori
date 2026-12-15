@@ -8,6 +8,49 @@ import SwiftUI
 /// The menu items a game offers wherever it's shown in the library (context menus, Home's
 /// More button): play or download, the saves and folder, and the Visual Novels list.
 struct LibraryGameMenuItems: View {
+    let game: LibraryTitle
+    @Environment(GameLibrary.self) private var games
+
+    var body: some View {
+        switch game {
+        case let .steam(game):
+            SteamGameMenuItems(game: game)
+        case let .local(game):
+            Button("Play", systemImage: "play.fill") { games.playLocal(game) }
+                .disabled(!games.canPlayLocal(game))
+            LocalGameMenuItems(game: game)
+            if game.lastPlayed != nil, !game.removedFromContinuePlaying {
+                Button("Remove from Continue Playing", systemImage: "minus.circle") {
+                    withAnimation { LocalGameLibrary.shared.removeFromContinuePlaying(game.id) }
+                }
+            }
+        }
+    }
+}
+
+/// Shared by the game page, Home and the library’s context menus.
+struct LocalGameMenuItems: View {
+    let game: LocalGame
+    @Environment(GameLibrary.self) private var games
+    @Environment(ShellModel.self) private var shell
+
+    var body: some View {
+        Button("Edit Title & Cover", systemImage: "pencil") {
+            shell.matchingLocalGame = game
+        }
+        Button {
+            games.openInFiles(game.folder)
+        } label: {
+            Label("Open Folder in Files", systemImage: "folder")
+        }
+        .menuActionDismissBehavior(.enabled)
+        Button("Copy Folder Name", systemImage: "doc.on.doc") {
+            UIPasteboard.general.string = game.folder.lastPathComponent
+        }
+    }
+}
+
+private struct SteamGameMenuItems: View {
     let game: LibraryGame
     @Environment(GameLibrary.self) private var games
     @Environment(SteamModel.self) private var steam
@@ -67,7 +110,7 @@ struct LibraryGameMenuItems: View {
         withAnimation { PlayHistory.shared.removeFromContinuePlaying(game.appID) }
     }
     private func syncSaves() { Task { await games.syncAllSaveLocations(appID: game.appID) } }
-    private func openFolder() { openInFiles(games.folder(appID: game.appID, name: game.name)) }
+    private func openFolder() { games.openInFiles(games.folder(appID: game.appID, name: game.name)) }
     private func download() { games.download(game) }
     private func pause() { games.pause(appID: game.appID) }
     private func resume() { games.resume(appID: game.appID, name: game.name) }

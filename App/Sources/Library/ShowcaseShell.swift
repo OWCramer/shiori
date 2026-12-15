@@ -23,6 +23,7 @@ struct ShowcaseShell: View {
     @Environment(\.scenePhase) private var scenePhase
     @SceneStorage("shellTab") private var savedTab: ShellTab = .home
     @State private var shell = ShellModel()
+    @State private var imported: LocalGame?
 
     /// The download the mini player shows: the running one, else the next in the queue.
     private var accessoryGame: LibraryGame? {
@@ -86,11 +87,13 @@ struct ShowcaseShell: View {
                 .customizationID("recentlyPlayed")
                 .defaultVisibility(.hidden, for: .tabBar)
             }
-            Tab("Downloads", systemImage: "arrow.down.circle.fill", value: ShellTab.downloads) {
-                DownloadsScreen()
+            if steam.hasAccount {
+                Tab("Downloads", systemImage: "arrow.down.circle.fill", value: ShellTab.downloads) {
+                    DownloadsScreen()
+                }
+                .badge(games.downloadItems.count + patchInstaller.jobs.count)
+                .customizationID("downloads")
             }
-            .badge(games.downloadItems.count + patchInstaller.jobs.count)
-            .customizationID("downloads")
             // The sidebar's own sections: in the tab bar they'd push Search into More.
             if usesSidebar {
                 TabSection("Engines") {
@@ -104,27 +107,29 @@ struct ShowcaseShell: View {
                 }
                 .customizationID("engines")
                 .defaultVisibility(.hidden, for: .tabBar)
-                // Collections: each one's page, and All Collections to look after them. A
-                // capsule dragged onto one joins it.
-                TabSection("Collections") {
-                    Tab("All Collections", systemImage: "square.stack.3d.up.fill", value: ShellTab.collections) {
-                        CollectionsTab()
-                    }
-                    .customizationID("collections")
-                    ForEach(collections.collections) { collection in
-                        Tab(collection.name, systemImage: "square.stack", value: ShellTab.collection(collection.id)) {
-                            CollectionTab(collectionID: collection.id)
+                if steam.hasAccount {
+                    // Collections: each one's page, and All Collections to look after them. A
+                    // capsule dragged onto one joins it.
+                    TabSection("Collections") {
+                        Tab("All Collections", systemImage: "square.stack.3d.up.fill", value: ShellTab.collections) {
+                            CollectionsTab()
                         }
-                        .badge(collection.allGames.count)
-                        .customizationID("collection-\(collection.id)")
-                        .dropDestination(for: String.self) { items in
-                            let games = items.compactMap(GameDrag.appID)
-                            if !games.isEmpty { withAnimation { collections.add(games, to: collection.id) } }
+                        .customizationID("collections")
+                        ForEach(collections.collections) { collection in
+                            Tab(collection.name, systemImage: "square.stack", value: ShellTab.collection(collection.id)) {
+                                CollectionTab(collectionID: collection.id)
+                            }
+                            .badge(collection.allGames.count)
+                            .customizationID("collection-\(collection.id)")
+                            .dropDestination(for: String.self) { items in
+                                let games = items.compactMap(GameDrag.appID)
+                                if !games.isEmpty { withAnimation { collections.add(games, to: collection.id) } }
+                            }
                         }
                     }
+                    .customizationID("collectionsSection")
+                    .defaultVisibility(.hidden, for: .tabBar)
                 }
-                .customizationID("collectionsSection")
-                .defaultVisibility(.hidden, for: .tabBar)
                 Tab("Settings", systemImage: "gearshape.fill", value: ShellTab.settings) {
                     SettingsScreen(isTab: true)
                 }
@@ -151,8 +156,28 @@ struct ShowcaseShell: View {
         .modifier(DownloadAccessory(game: accessoryGame, open: openDownloads))
         .environment(shell)
         .focusedSceneValue(shell)
+        .alert("Couldn’t Open Files", isPresented: Binding(
+            get: { games.unopenedFolder != nil },
+            set: { if !$0 { games.unopenedFolder = nil } }
+        ), presenting: games.unopenedFolder) { folder in
+            Button("Copy Folder Name") { UIPasteboard.general.string = folder.lastPathComponent }
+            Button("OK", role: .cancel) {}
+        } message: { folder in
+            Text("In Files, tap Browse and go to \(GameFolderRow.path(folder)).")
+        }
         .sheet(isPresented: $shell.showingSettings) { SettingsScreen().environment(shell) }
-        .sheet(isPresented: $shell.showingAddGame) { AddVisualNovelView().environment(shell) }
+        .sheet(isPresented: $shell.showingAddGame, onDismiss: showImport) {
+            // Reuse the Add sheet. Dismissing at any point after a successful
+            // import opens its page, whether the player matched it or skipped.
+            if let imported {
+                LocalArtworkPicker(game: imported, afterImport: true)
+            } else {
+                AddVisualNovelView { imported = $0 }
+            }
+        }
+        .sheet(item: $shell.matchingLocalGame) { game in
+            LocalArtworkPicker(game: game)
+        }
         .sheet(item: $shell.collectionSheet) { sheet in
             // Sheets don't reliably carry the shell's environment; Add to Collection reads
             // the shell (its New Collection… swaps sheets), which crashed without it.
@@ -170,11 +195,15 @@ struct ShowcaseShell: View {
             .environment(shell)
         }
         .preferredColorScheme(.dark)
+        .task { await LocalGameLibrary.shared.backfillMetadata() }
         .task(id: games.installedRecords.keys.sorted()) { refreshSaves() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { refreshSaves() }
         }
         .onAppear(perform: restoreTab)
+        .onChange(of: steam.hasAccount) { _, connected in
+            if !connected { selectAvailableTab() }
+        }
         .onChange(of: shell.tab) { _, tab in savedTab = tab }
         .onChange(of: usesSidebar, initial: true) { _, sidebar in sidebarChanged(sidebar) }
         // A sidebar item that went away (an engine no game uses any more) goes back Home.
@@ -202,8 +231,25 @@ struct ShowcaseShell: View {
         }
     }
 
+    /// Show the finished import even if a saved filter hides it in the current grid.
+    /// The keyboard can open Add from tabs without a game stack.
+    private func showImport() {
+        guard let imported else { return }
+        self.imported = nil
+        if shell.tab != .visualNovels { shell.select(.home) }
+        shell.importedGame = LocalGameLibrary.shared.games.first { $0.id == imported.id }
+    }
+
     private func openDownloads() {
-        shell.select(.downloads)
+        if steam.hasAccount { shell.select(.downloads) }
+    }
+
+    private func selectAvailableTab() {
+        guard !steam.hasAccount else { return }
+        switch shell.tab {
+        case .downloads, .collections, .collection: shell.select(.home)
+        default: break
+        }
     }
 
     private func refreshSaves() {
@@ -230,6 +276,7 @@ struct ShowcaseShell: View {
             }
         }
         #endif
+        selectAvailableTab()
     }
 }
 #endif

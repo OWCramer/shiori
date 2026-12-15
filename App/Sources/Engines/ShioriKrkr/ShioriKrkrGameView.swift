@@ -20,12 +20,12 @@ enum ShioriKrkrRuntime {
 
     static let log = Logger(subsystem: "com.owencramer.vnhub", category: "ShioriKrkr")
     private static var api: UnsafePointer<shiorikrkr_api_t>?
+    private static let frameworkPath = Bundle.main.privateFrameworksPath.map { "\($0)/ShioriKrkr.framework/ShioriKrkr" } ?? ""
 
     static func load() throws -> UnsafePointer<shiorikrkr_api_t> {
         if let api { return api }
-        let path = Bundle.main.privateFrameworksPath.map { "\($0)/ShioriKrkr.framework/ShioriKrkr" } ?? ""
         var error = [CChar](repeating: 0, count: 512)
-        guard let loaded = shiorikrkr_load(path, &error, UInt32(error.count)) else {
+        guard let loaded = shiorikrkr_load(frameworkPath, &error, UInt32(error.count)) else {
             log.error("Couldn't load ShioriKrkr: \(String(cString: error), privacy: .public)")
             throw Failure(errorDescription: "Shiori's KiriKiri engine couldn't load.")
         }
@@ -55,7 +55,7 @@ enum ShioriKrkrRuntime {
         return root
     }
 
-    /// The PC executable's name (System.exeName); never opened.
+    /// The PC executable's name (System.exeName). Only an eligible local Hx game needs its contents.
     static func exeName(in root: URL) -> String {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []
         return names.filter { $0.lowercased().hasSuffix(".exe") }
@@ -76,20 +76,42 @@ enum ShioriKrkrRuntime {
     static func canOpen(gameFolder: URL, appID: UInt32) -> Bool {
         let scheme = URL.cachesDirectory.appendingPathComponent("KiriKiri/\(gameFolder.lastPathComponent)/scheme.shcx")
         let hasScheme = FileManager.default.fileExists(atPath: scheme.path) || GARbroDatabase.title(appID: appID) != nil
-        return blocked(gameFolder: gameFolder, appID: appID, hasScheme: hasScheme) == false
+        do {
+            _ = try checkArchives(gameFolder: gameFolder, appID: appID, hasScheme: hasScheme)
+            return true
+        } catch { return false }
     }
 
-    private static func blocked(gameFolder: URL, appID: UInt32?, hasScheme: Bool) -> Bool {
-        switch KiriKiriArchiveCheck.shioriEngineBlocker(base: gameFolder.appendingPathComponent("base", isDirectory: true),
-                                                        hasScheme: hasScheme) {
-        case nil: return false
+    /// Returns an executable name only for a local game verified by the Hx reader.
+    /// Steam installs and the automation queue keep their existing GARbro checks.
+    private static func checkArchives(gameFolder: URL, appID: UInt32?, hasScheme: Bool) throws -> String? {
+        let base = gameFolder.appendingPathComponent("base", isDirectory: true)
+        switch KiriKiriArchiveCheck.shioriEngineBlocker(base: base, hasScheme: hasScheme) {
+        case nil, .nekoWorks: return nil
         case .hx:
-            // Hx titles whose index keys GARbro's database has (GARbroDatabase.hxPlayable).
+            if !hasScheme, LocalGameLibrary.isLocalFolder(gameFolder) {
+                let exe = exeName(in: base)
+                try checkLocalHx(base: base, exe: exe)
+                return exe
+            }
             let id = appID.flatMap { $0 == 0 ? nil : $0 } ?? folderAppID(gameFolder)
-            return !GARbroDatabase.hxPlayable(appID: id)
-        // NEKO WORKs archives (neko, eliF) open with the key read from the archives themselves.
-        case .nekoWorks: return false
-        case .cxWithoutScheme: return true
+            if GARbroDatabase.hxPlayable(appID: id) { return nil }
+        case .cxWithoutScheme: break
+        }
+        throw Failure(errorDescription: unsupportedMessage)
+    }
+
+    /// Keep the upstream loader ABI. An older embedded framework can still open ordinary games.
+    private static func checkLocalHx(base: URL, exe: String) throws {
+        _ = try load()
+        let unavailable = Failure(errorDescription: "This build of Shiori doesn’t include the local Hx archive reader.")
+        guard let handle = dlopen(frameworkPath, RTLD_NOLOAD | RTLD_NOW | RTLD_LOCAL) else { throw unavailable }
+        defer { dlclose(handle) }
+        guard let symbol = dlsym(handle, "shiorikrkr_probe_local_hx") else { throw unavailable }
+        typealias Probe = @convention(c) (UnsafePointer<CChar>, UnsafePointer<CChar>) -> Int32
+        let probe = unsafeBitCast(symbol, to: Probe.self)
+        guard probe(base.path, exe) == 1 else {
+            throw Failure(errorDescription: "Shiori couldn’t open this edition’s Hx archives. Check that the original game executable and archives are together.")
         }
     }
 
@@ -119,17 +141,14 @@ enum ShioriKrkrRuntime {
     static func start(gameFolder: URL, messages: ShioriKrkrGameViewController) throws -> UnsafePointer<shiorikrkr_api_t> {
         openEngineLog(gameFolder: gameFolder)
         let scheme = URL.cachesDirectory.appendingPathComponent("KiriKiri/\(gameFolder.lastPathComponent)/scheme.shcx")
-        if blocked(gameFolder: gameFolder, appID: nil, hasScheme: FileManager.default.fileExists(atPath: scheme.path)) {
-            throw Failure(errorDescription: unsupportedMessage)
-        }
+        let schemePath = FileManager.default.fileExists(atPath: scheme.path) ? scheme.path : nil
+        let localHxExe = try checkArchives(gameFolder: gameFolder, appID: nil, hasScheme: schemePath != nil)
         let api = try load()
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
         try? AVAudioSession.sharedInstance().setActive(true)
         let root = try prepareRoot(gameFolder: gameFolder)
-        // GARbroDatabase.prepare put the game's CxDec scheme here before launch, if it has one.
-        let schemePath = FileManager.default.fileExists(atPath: scheme.path) ? scheme.path : nil
-        let exe = exeName(in: root)
-        let options: [String] = []
+        let exe = localHxExe ?? exeName(in: root)
+        let options = localHxExe == nil ? [] : ["-local-hx=1"]
         let context = Unmanaged.passUnretained(messages).toOpaque()
         let status: Int32 = root.path.withCString { rootPointer in
             exe.withCString { exePointer in

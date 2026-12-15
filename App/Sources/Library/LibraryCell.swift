@@ -7,21 +7,31 @@ import SwiftUI
 
 /// A capsule with the game's name and state under it, opening its page.
 struct LibraryCell: View {
-    let game: LibraryGame
+    let game: LibraryTitle
     @Environment(GameLibrary.self) private var games
     @Environment(EngineScanStore.self) private var engineScans
 
     var body: some View {
         let _ = RenderProbe.hit("LibraryCell")
-        let status = games.status(for: game.appID)
+        switch game {
+        case let .steam(game):
+            cell
+                .modifier(GameDragSource(appID: game.appID))
+                .modifier(PatchDropTarget(game: game))
+        case .local:
+            cell
+        }
+    }
+
+    private var cell: some View {
         GameLink(game: game) {
             VStack(alignment: .leading, spacing: 6) {
-                ShowcaseCapsule(game: game, status: status)
+                cover
                 Text(game.name)
                     .font(.footnote)
                     .foregroundStyle(.primary)
                     .lineLimit(1)
-                Text(libraryStatusLine(for: game, status: status, games: games, history: .shared, engineScans: engineScans))
+                Text(statusLine)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -31,11 +41,43 @@ struct LibraryCell: View {
         .buttonStyle(.plain)
         .hoverEffect(.lift)
         .contextMenu { LibraryGameMenuItems(game: game) }
-        // iPad: drag onto a collection in the sidebar to add it.
-        .modifier(GameDragSource(appID: game.appID))
-        // Drop a patch onto a downloaded game's capsule to import it.
-        .modifier(PatchDropTarget(game: game))
         .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder private var cover: some View {
+        switch game {
+        case let .steam(game):
+            ShowcaseCapsule(game: game, status: games.status(for: game.appID))
+        case let .local(game):
+            LocalGameCover(game: game)
+                .overlay(alignment: .topTrailing) {
+                    Image(systemName: "folder.fill")
+                        .foregroundStyle(.white)
+                        .font(.caption)
+                        .padding(7)
+                        .background(.black.opacity(0.4), in: .circle)
+                        .padding(6)
+                        .accessibilityHidden(true)
+                }
+                .clipShape(.rect(cornerRadius: ShowcaseMetrics.capsuleRadius))
+                .overlay {
+                    RoundedRectangle(cornerRadius: ShowcaseMetrics.capsuleRadius)
+                        .strokeBorder(.white.opacity(0.10), lineWidth: 0.5)
+                }
+        }
+    }
+
+    private var statusLine: String {
+        switch game {
+        case let .steam(game):
+            libraryStatusLine(for: game, status: games.status(for: game.appID), games: games, history: .shared, engineScans: engineScans)
+        case let .local(local):
+            if let played = local.lastPlayed {
+                "Local · \(played.formatted(.relative(presentation: .named, unitsStyle: .abbreviated)))"
+            } else {
+                "Local · \(EngineDetection.displayName(for: local.engine))"
+            }
+        }
     }
 }
 #endif

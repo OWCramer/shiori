@@ -4,7 +4,7 @@
 
 import Foundation
 
-/// `-ShioriSignInPreview qr|loading|scanned|qrError|expired|form|error|working|approve|code|email`
+/// `-ShioriSignInPreview welcome|qr|loading|scanned|qrError|expired|form|error|working|approve|code|email`
 /// (Debug): shows that step of the sign-in screen without talking to Steam, for screenshots.
 /// Its buttons still act on the real, idle sign-in, so nothing goes to Steam unless typed in
 /// (no QR code is fetched while a preview shows).
@@ -17,9 +17,12 @@ enum SignInPreview {
         #endif
     }
 
+    /// Start at the welcome screen with a disconnected, offline screenshot account.
+    static var showsWelcome: Bool { name == "welcome" }
+
     static var step: SignInStep? {
         switch name {
-        case "form": .form(error: nil)
+        case "welcome", "form": .form(error: nil)
         case "working": .working
         case "approve":
             .steamGuard(.init(approveInApp: true, confirmByEmail: false, code: .authenticator, emailHint: nil,

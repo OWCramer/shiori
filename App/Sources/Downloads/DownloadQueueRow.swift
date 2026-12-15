@@ -43,7 +43,7 @@ struct DownloadQueueRow: View {
         let _ = RenderProbe.hit("DownloadQueueRow")
         GamePageRow {
             HStack(spacing: 12) {
-                GameLink(game: game) {
+                GameLink(game: .steam(game)) {
                     HStack(spacing: 12) {
                         CapsuleArt(game: game)
                             .frame(width: 44)

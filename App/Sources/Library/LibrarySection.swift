@@ -35,6 +35,16 @@ enum LibrarySection: Hashable {
         }
     }
 
+    #if os(iOS)
+    func contains(_ game: LocalGame) -> Bool {
+        switch self {
+        case .visualNovels, .installed: true
+        case .recentlyPlayed: game.lastPlayed != nil
+        case let .engine(key): game.engine == key
+        }
+    }
+    #endif
+
     /// Whether the game belongs here.
     @MainActor
     func contains(_ game: LibraryGame, traits: @autoclosure () -> GameTraits, games: GameLibrary,

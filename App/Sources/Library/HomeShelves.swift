@@ -9,58 +9,67 @@ import Foundation
 @MainActor
 struct HomeShelves {
     /// The game leading Home: last played or saved, else the newest playable download.
-    var featured: LibraryGame?
+    var featured: LibraryTitle?
     /// Downloaded games played or saved, newest first (without the featured one).
-    var continuePlaying: [LibraryGame] = []
+    var continuePlaying: [LibraryTitle] = []
     var downloading: [LibraryGame] = []
     /// Downloaded, playable, never started: newest download first.
-    var readyToPlay: [LibraryGame] = []
+    var readyToPlay: [LibraryTitle] = []
     /// Visual novels not downloaded whose engine scan says they play.
     var playsInShiori: [LibraryGame] = []
-    var visualNovels: [LibraryGame] = []
+    var visualNovels: [LibraryTitle] = []
 
     var isEmpty: Bool { featured == nil && visualNovels.isEmpty && downloading.isEmpty }
 
     /// Continue Playing shows at most this many (after the hero).
     static let continueLimit = 10
 
-    init(library: [LibraryGame], games: GameLibrary, curation: LibraryCuration,
+    private struct Installed {
+        let game: LibraryTitle
+        let installedAt: Date
+        let playable: Bool
+        let lastActivity: Date?
+        let continuing: Bool
+    }
+
+    init(library: [LibraryGame], local: [LocalGame], games: GameLibrary, curation: LibraryCuration,
          engineScans: EngineScanStore, history: PlayHistory) {
-        var installed: [(game: LibraryGame, record: GameRecord)] = []
+        var installed: [Installed] = []
         for game in library {
-            if let record = games.record(for: game.appID) { installed.append((game, record)) }
+            guard let record = games.record(for: game.appID) else { continue }
+            installed.append(Installed(game: .steam(game), installedAt: record.installedAt,
+                                       playable: games.playBlocker(appID: game.appID) == nil,
+                                       lastActivity: history.lastActivity(game.appID)?.date,
+                                       continuing: history.isContinuing(game.appID)))
+        }
+        for game in local {
+            installed.append(Installed(game: .local(game), installedAt: game.installedAt, playable: true,
+                                       lastActivity: game.lastPlayed,
+                                       continuing: game.lastPlayed != nil && !game.removedFromContinuePlaying))
         }
 
         // Games removed from Continue Playing stay off it (and off the hero) until played again.
-        let active = installed
-            .filter { history.isContinuing($0.game.appID) }
-            .compactMap { entry in history.lastActivity(entry.game.appID).map { (game: entry.game, date: $0.date) } }
-            .sorted { $0.date > $1.date }
+        let active = installed.filter(\.continuing)
+            .sorted { ($0.lastActivity ?? .distantPast) > ($1.lastActivity ?? .distantPast) }
             .map(\.game)
-        let playable = installed.filter { games.playBlocker(appID: $0.game.appID) == nil }
-        featured = active.first ?? playable
-            .filter { history.lastActivity($0.game.appID) == nil }
-            .max { $0.record.installedAt < $1.record.installedAt }?.game
+        let unplayed = installed.filter { $0.playable && $0.lastActivity == nil }
+            .sorted { $0.installedAt > $1.installedAt }
+            .map(\.game)
+        featured = active.first ?? unplayed.first
         #if DEBUG
-        // `-ShioriHomeGame <appid>` leads Home with that game, to compare its banner with the
-        // game page's (artwork picks, crops).
+        // '-ShioriHomeGame <appid>' leads Home with that game.
         let requested = UserDefaults.standard.integer(forKey: "ShioriHomeGame")
-        if requested != 0, let game = library.first(where: { $0.appID == requested }) { featured = game }
+        if requested != 0, let game = library.first(where: { $0.appID == requested }) { featured = .steam(game) }
         #endif
-        continuePlaying = Array(active.filter { $0.appID != featured?.appID }.prefix(Self.continueLimit))
+        continuePlaying = Array(active.filter { $0.id != featured?.id }.prefix(Self.continueLimit))
+        readyToPlay = unplayed.filter { $0.id != featured?.id }
 
         let byID = Dictionary(library.map { ($0.appID, $0) }, uniquingKeysWith: { first, _ in first })
         downloading = games.downloadItems.compactMap { byID[$0] }
 
-        // Started games (removed from Continue Playing too) aren't "not started yet".
-        let started = Set(installed.map(\.game.appID).filter { history.lastActivity($0) != nil })
-        readyToPlay = playable
-            .filter { !started.contains($0.game.appID) && $0.game.appID != featured?.appID }
-            .sorted { $0.record.installedAt > $1.record.installedAt }
-            .map(\.game)
-
-        visualNovels = library.filter { curation.isVisualNovel($0) }
-        playsInShiori = visualNovels.filter { game in
+        let steamNovels = library.filter { curation.isVisualNovel($0) }
+        visualNovels = LibraryTitle.merging(steamNovels, with: local)
+        playsInShiori = steamNovels.filter { game in
             guard !games.isOnDevice(game.appID),
                   let scan = engineScans.result(for: game.appID), scan.error == nil else { return false }
             return Playability(scan.engine, appID: game.appID) == .playable || scan.playableBranch != nil
