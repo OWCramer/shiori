@@ -6,6 +6,21 @@ Shiori doesn't include or sell any games, and this repository holds no game cont
 
 [Join the TestFlight beta](https://testflight.apple.com/join/p6CHjMne) · [Website](https://ocramer.com/apps/shiori) · [Support](https://ocramer.com/apps/shiori/support) · [Privacy Policy](https://ocramer.com/apps/shiori/privacy) · [Compatibility](https://compat.ocramer.com) · [Patches](https://github.com/OWCramer/shiori-patches)
 
+## Engines
+
+Shiori runs each game on a native runtime for its engine. Each engine is its own repository and Swift package:
+
+| Engine | Package | Runtime |
+|---|---|---|
+| Ren'Py 6.99–8 | in this repository (`App/RenPy`) | Ren'Py's own iOS runtime (renios), embedded CPython and SDL2 |
+| KiriKiri / KiriKiri Z | [KiriKit](https://github.com/OWCramer/KiriKit) | krkr2's core with Shiori's environment and Metal compositor |
+| Artemis | [ArtemisKit](https://github.com/OWCramer/ArtemisKit) | Shiori's own interpreter (Swift, Lua 5.1) |
+| SiglusEngine | [SiglusKit](https://github.com/OWCramer/SiglusKit) | siglus_rs, patched |
+| Luca System | [LucaKit](https://github.com/OWCramer/LucaKit) | Shiori's own interpreter (Swift) |
+| CatSystem2 | [CatSystemKit](https://github.com/OWCramer/CatSystemKit) | Shiori's own interpreter (Swift), and the E-mote renderer KiriKit uses |
+
+Movies use an LGPL build of FFmpeg (`Scripts/ffmpeg`, see below). Steam sign-in, downloads and Steam Cloud are `Packages/SteamKit`.
+
 ## Local Games on iPhone and iPad
 
 Choose **Continue Without Steam** on the welcome screen to open the main library. Shiori remembers that choice on this device. When you’re ready, choose **Settings → Connect Steam** to add your Steam library. Existing Steam sessions still open directly to the library, including when Steam is offline.
@@ -24,26 +39,11 @@ Only submitting a search sends the query to [VNDB](https://api.vndb.org/kana). N
 
 Imports stay on this device across Steam refreshes and sign-outs. They don’t use Steam ownership records, synced collections, cloud saves or player reports.
 
-Importing a game does not guarantee it can launch. Some Hx titles require the optional local reader in KiriKit and their original Windows executable alongside the archives. The standard KiriKit build still works for ordinary games. To test the optional reader, set `SHIORIKRKR_LOCAL_HX=1` when running KiriKit’s framework build below, then copy the rebuilt framework into Vendor. Existing Steam installs retain their normal compatibility checks.
+Some encrypted editions need the [optional Hx reader](#optional-hx-support-for-local-imports). Check the edition before deleting the original files.
 
 Run `Scripts/check-local-games.sh` on a Mac with Xcode for generated import fixtures. An optional path to a trusted folder or ZIP adds a private import and reload test without running game scripts.
 
 To preview a mixed library on the iOS simulator, launch a Debug build with `-ShioriScreenshotLibrary YES -ShioriLocalFixtures YES`. This creates an isolated offline library with three local entries, including a second edition of a Steam game. Search for **Cicada Hour** to see both copies. The sample titles contain no playable game data. Add `-ShioriSignInPreview welcome` to try the local onboarding flow offline. The preview remembers its choice separately from the real library.
-
-## Engines
-
-Shiori runs each game on a native runtime for its engine. Each engine is its own repository and Swift package:
-
-| Engine | Package | Runtime |
-|---|---|---|
-| Ren'Py 6.99–8 | in this repository (`App/RenPy`) | Ren'Py's own iOS runtime (renios), embedded CPython and SDL2 |
-| KiriKiri / KiriKiri Z | [KiriKit](https://github.com/OWCramer/KiriKit) | krkr2's core with Shiori's environment and Metal compositor |
-| Artemis | [ArtemisKit](https://github.com/OWCramer/ArtemisKit) | Shiori's own interpreter (Swift, Lua 5.1) |
-| SiglusEngine | [SiglusKit](https://github.com/OWCramer/SiglusKit) | siglus_rs, patched |
-| Luca System | [LucaKit](https://github.com/OWCramer/LucaKit) | Shiori's own interpreter (Swift) |
-| CatSystem2 | [CatSystemKit](https://github.com/OWCramer/CatSystemKit) | Shiori's own interpreter (Swift), and the E-mote renderer KiriKit uses |
-
-Movies use an LGPL build of FFmpeg (`Scripts/ffmpeg`, see below). Steam sign-in, downloads and Steam Cloud are `Packages/SteamKit`.
 
 ## Building
 
@@ -91,6 +91,33 @@ packages:
 ```sh
 xcodegen generate --spec project.local.yml
 ```
+
+### Optional Hx support for local imports
+
+The standard KiriKit framework supports ordinary imports. Some KiriKiri Z editions also need an Hx reader and the original Windows executable next to the archives. If the reader is missing, Shiori explains this when you try to play the game. Steam launches keep their existing archive checks.
+
+To try the reader, use a separate checkout for this build. The [companion KiriKit revision](https://github.com/nVitius/KiriKit/commit/36607a0f293b348246d95c6567981108afad9a1d) adds the native reader behind a build flag. Shiori looks up the optional entry point at runtime, so the Swift package in `project.yml` stays unchanged.
+
+After building Shiori’s other dependencies, including FFmpeg, run these commands from the Shiori root on an Apple Silicon Mac with Python 3, Bison 3.8.2 or newer and stable Rust. Build the device and simulator slices together to produce the XCFramework.
+
+```sh
+(
+    set -e
+    rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+    export SHIORI_FFMPEG="$PWD"
+    git clone https://github.com/nVitius/KiriKit.git build/KiriKit-local-hx
+    cd build/KiriKit-local-hx
+    git checkout --detach 36607a0f293b348246d95c6567981108afad9a1d
+    Scripts/krkr2/fetch.sh arm64-ios arm64-ios-simulator
+    SHIORIKRKR_LOCAL_HX=1 Scripts/krkr2/build-framework.sh device simulator
+    for slice in ios-arm64 ios-arm64-simulator; do
+        xcrun nm -gU "Vendor/ShioriKrkr.xcframework/$slice/ShioriKrkr.framework/ShioriKrkr" | grep -w _shiorikrkr_probe_local_hx
+    done
+    ditto Vendor/ShioriKrkr.xcframework "$SHIORI_FFMPEG/Vendor/ShioriKrkr.xcframework"
+)
+```
+
+Clean the Shiori build folder in Xcode and rebuild. To return to the standard reader, copy the original KiriKit framework back into `Vendor` and clean the build folder again. See the [reader documentation](https://github.com/nVitius/KiriKit/blob/36607a0f293b348246d95c6567981108afad9a1d/README.md#optional-local-hx-reader) for supported layouts, dependency selection and tests.
 
 ## Licence
 
