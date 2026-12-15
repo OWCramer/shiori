@@ -21,10 +21,10 @@ OUT = WT / "App/Resources/Acknowledgements"
 CARGO_SRC = Path(os.environ.get("CARGO_HOME", Path.home() / ".cargo")) / "registry/src"
 REG = next(CARGO_SRC.glob("index.crates.io-*"))
 SHARE = V / "krkr2-deps/arm64-ios/arm64-ios/share"
-# Crates compiled into ShioriSiglus for aarch64-apple-ios (name, version, licence, kind, path),
-# from Cargo.lock walked from game_launcher and the target's dep-info. A registry crate's path
-# is relative to Cargo's registry/src folder, so no home folder ends up in the file.
-TSV = HERE / "siglus-crates.tsv"
+# Rust crates for aarch64-apple-ios (name, version, licence, kind, Cargo registry path).
+# Siglus uses game_launcher's Cargo.lock and the target's dep-info. For KiriKit use
+# cargo tree --locked --target aarch64-apple-ios --edges normal,no-proc-macro in Engine/LocalHx.
+RUST_LISTS = [HERE / "siglus-crates.tsv", HERE / "kirikit-crates.tsv"]
 # Swift packages as Xcode resolved them.
 SPM = next(p for p in (Path.home() / "Library/Developer/Xcode/DerivedData").glob("Shiori-*/SourcePackages/checkouts")
            if (p / "Kingfisher/LICENSE").exists())
@@ -271,6 +271,10 @@ add("FFmpeg", "8.0.3", "LGPL 2.1 or later", "FFmpeg.txt",
     "Shiori's source, so a modified FFmpeg can be relinked.\n\n" + rd(V / "ffmpeg/LICENSE.md") + sep("GNU Lesser General Public License 2.1") + LGPL21)
 add("GARbro", None, "MIT", "GARbro.txt",
     "Shiori's CxDec and Hx decryption (ShioriKrkr) are ported from GARbro, and its KIF and HG-3 readers follow GARbro's format code.\n\n" + rd(V / "garbro/LICENSE"))
+add("xp3-brute", "0.3.7", "MIT", "xp3-brute.txt",
+    "KiriKit’s local Hx archive reader uses selected native routines from xp3-brute, "
+    "adapted for Shiori.\nhttps://github.com/xmoezzz/xp3-brute/tree/0bc162ef1e5acc8dc2841d9aabe05a4b6467366a\n\n"
+    + mit("Copyright (c) xp3-brute contributors"))
 add("LuckSystem", None, "MIT", "LuckSystem.txt",
     "Luca System formats and Summer Pockets REFLECTION BLUE's opcode names follow LuckSystem (https://github.com/wetor/LuckSystem).\n\n" + mit("Copyright (c) wetor"))
 
@@ -328,7 +332,7 @@ add("siglus_rs", "5f358ef", "MPL 2.0", "siglus_rs.txt",
 
 # Rust crates: every licence file, grouped by identical text.
 crates, groups = [], {}
-for row in TSV.read_text().splitlines():
+for row in sorted({row for index in RUST_LISTS for row in index.read_text().splitlines()}):
     name, ver, lic, kind, path = row.split("\t")[:5]
     if kind != "registry" and name != "kira":
         continue
@@ -340,10 +344,10 @@ for row in TSV.read_text().splitlines():
         t = rd(p)
         h = hashlib.sha1(t.encode()).hexdigest()
         groups.setdefault(h, [t, []])[1].append(f"{name} {ver}")
-txt = "The Rust crates compiled into Shiori's Siglus engine, with their licences.\n\n" + "\n".join(crates)
+txt = "The Rust crates compiled into Shiori's KiriKiri and Siglus engines, with their licences.\n\n" + "\n".join(crates)
 for t, users in sorted(groups.values(), key=lambda g: g[1][0]):
     txt += sep(", ".join(users)) + t
-add("Rust crates (Siglus)", None, "MIT, Apache 2.0 and others", "Rust-crates.txt", txt)
+add("Rust crates (KiriKiri and Siglus)", None, "MIT, Apache 2.0 and others", "Rust-crates.txt", txt)
 
 # --- Ren'Py ------------------------------------------------------------------------
 def renpy_head(p):
