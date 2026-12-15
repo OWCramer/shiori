@@ -14,7 +14,7 @@ AltStore re-signs the app. This build uses local saves and supports Steam Cloud 
 
 ## Build a candidate
 
-Start in a fresh clone on Apple Silicon with Xcode 27.1 or newer (iOS 27.1 SDK, deployment target iOS 26), XcodeGen, CMake, Ninja, NASM, Python 3.9 or newer and stable Rust. The engine build scripts expect Xcode in `/Applications/Xcode.app`. Use a path without spaces. For public builds use a neutral checkout path such as a fresh directory under `/private/tmp`. Native dependencies can embed paths in diagnostics.
+Start in a fresh clone on Apple Silicon with Xcode 27.1 or newer (iOS 27.1 SDK, deployment target iOS 26), XcodeGen, CMake, Ninja, NASM, Bison 3.8.2 or newer (`brew install bison`), Python 3.9 or newer and stable Rust. The engine build scripts expect Xcode in `/Applications/Xcode.app`. Use a path without spaces. For public builds use a neutral checkout path such as a fresh directory under `/private/tmp`. Native dependencies can embed paths in diagnostics.
 
 ```sh
 rustup target add aarch64-apple-ios aarch64-apple-ios-sim

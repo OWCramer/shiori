@@ -20,6 +20,14 @@ if ! xcrun --sdk iphoneos --show-sdk-version | awk -F. '($1 > 27 || ($1 == 27 &&
     exit 1
 fi
 
+# Use the same search order as KiriKit's CMake project.
+bison=/opt/homebrew/opt/bison/bin/bison
+if [ ! -x "$bison" ]; then bison=bison; fi
+if ! "$bison" --version | python3 -c 'import sys; sys.exit(tuple(map(int, sys.stdin.readline().split()[-1].split("."))) < (3, 8, 2))'; then
+    echo "KiriKit requires Bison 3.8.2 or newer. Run brew install bison." >&2
+    exit 1
+fi
+
 mkdir -p build/engines Vendor
 for engine in KiriKit LucaKit SiglusKit; do
     read -r version revision < <(python3 - "$engine" <<'PY'

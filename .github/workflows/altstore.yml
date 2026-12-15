@@ -27,6 +27,9 @@ jobs:
           for tool in cmake ninja xcodegen nasm; do
             command -v "$tool" || brew install "$tool"
           done
+          # Apple's /usr/bin/bison is too old for KiriKit's TJS grammar.
+          brew install bison
+          echo "$(brew --prefix bison)/bin" >> "$GITHUB_PATH"
           rustup target add aarch64-apple-ios aarch64-apple-ios-sim
       - name: Build the iOS runtimes
         run: Scripts/altstore/prepare.sh
