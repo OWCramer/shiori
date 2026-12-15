@@ -49,7 +49,7 @@ To preview a mixed library on the iOS simulator, launch a Debug build with `-Shi
 
 For iOS, use Xcode 27.1 or later, [XcodeGen](https://github.com/yonaskolb/XcodeGen), and for the engine frameworks CMake, Ninja, Bison 3.8.2 or newer, Python 3 and stable Rust (`rustup target add aarch64-apple-ios aarch64-apple-ios-sim`).
 
-Build the engine frameworks into `Vendor/` (git-ignored) on an Apple Silicon Mac. Shiori fetches its pinned KiriKit source automatically. Check the other repositories out side by side.
+Build the engine frameworks into `Vendor/` (git-ignored) on an Apple Silicon Mac. The iOS build fetches the native engine from [upstream KiriKit](https://github.com/OWCramer/KiriKit) automatically. Check the other repositories out side by side.
 
 ```sh
 git clone https://github.com/OWCramer/shiori
@@ -95,11 +95,17 @@ xcodegen generate --spec project.local.yml
 
 `Scripts/build-kirikit.sh` builds both iOS slices, enables the local Hx reader and checks its entry point before installing the framework and debug symbols. Run it again and clean the Xcode build folder if upgrading from an older framework.
 
-The Swift loader still comes from upstream KiriKit. While [KiriKit PR #1](https://github.com/OWCramer/KiriKit/pull/1) is under review, the native framework uses [KiriKit 0.1.3 plus the local reader](https://github.com/nVitius/KiriKit/tree/04635a539dcfae92df378f504472fc9218d91bce), pinned in the script. The reader uses selected routines from [xp3-brute](https://github.com/xmoezzz/xp3-brute/tree/0bc162ef1e5acc8dc2841d9aabe05a4b6467366a). Its build verifies source hashes and uses a locked Rust dependency list.
+The native build requires [KiriKit #1](https://github.com/OWCramer/KiriKit/pull/1). Each run fetches the `main` branch of `OWCramer/KiriKit`, records the commit in the build log and checks for the reader before compiling. The Swift package supplies the existing loader, which can use the reader without a new package release.
+
+The reader uses selected routines from [xp3-brute](https://github.com/xmoezzz/xp3-brute/tree/0bc162ef1e5acc8dc2841d9aabe05a4b6467366a). Its build verifies source hashes and uses a locked Rust dependency list.
 
 Steam games keep their existing archive checks. For local Hx games without an existing scheme, the reader inspects a supported Windows executable as data and checks the primary archive before launch. It keeps the session state in memory. It cannot run Windows executables or process DRM wrappers. Other archives or scripts may still be incompatible.
 
-Run the [reader tests](https://github.com/nVitius/KiriKit/blob/04635a539dcfae92df378f504472fc9218d91bce/README.md#optional-local-hx-reader) from `build/engines/KiriKit` after building the framework.
+After building the framework, run the reader tests from the Shiori root.
+
+```sh
+(cd build/engines/KiriKit && cargo test --locked --manifest-path Engine/LocalHx/Cargo.toml --target-dir build/local-hx)
+```
 
 ## Licence
 

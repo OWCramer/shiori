@@ -8,24 +8,29 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 export SHIORI_FFMPEG="$PWD"
 unset SHIORIKRKR_TARGET VCPKG_COMMIT
-revision=04635a539dcfae92df378f504472fc9218d91bce
 engine=build/engines/KiriKit
 if [[ ! -d Vendor/ShioriFFmpeg.xcframework ]]; then
     echo "Build FFmpeg first with Scripts/ffmpeg/fetch-ffmpeg.sh and Scripts/ffmpeg/build-ios-ffmpeg.sh." >&2
     exit 1
 fi
 
-# Use a dedicated checkout. Never reset a developer's copy or silently use a different engine.
+# Resolve the native engine from upstream main on every run. The Swift package
+# supplies the existing loader, so the reader doesn't need a new package tag.
 if [[ ! -e "$engine" ]]; then
     git init -q "$engine"
-    git -C "$engine" fetch --no-tags --depth 1 https://github.com/nVitius/KiriKit.git "$revision"
-    git -C "$engine" checkout -q --detach "$revision"
 fi
-if [[ ! -d "$engine/.git" || "$(git -C "$engine" rev-parse HEAD)" != "$revision" ]] ||
-   ! git -C "$engine" diff --quiet HEAD || [[ -n "$(git -C "$engine" ls-files --others --exclude-standard)" ]]; then
-    echo "Expected a clean KiriKit at $revision. Move $engine aside and rerun $0." >&2
+if [[ ! -d "$engine/.git" ]] || [[ -n "$(git -C "$engine" status --porcelain)" ]]; then
+    echo "Expected a clean KiriKit build directory. Move $engine aside and rerun $0." >&2
     exit 1
 fi
+git -C "$engine" fetch --no-tags --depth 1 https://github.com/OWCramer/KiriKit.git refs/heads/main
+revision=$(git -C "$engine" rev-parse FETCH_HEAD)
+echo "Building OWCramer/KiriKit at $revision"
+if ! git -C "$engine" cat-file -e "$revision:Scripts/krkr2/build-local-hx.sh" 2>/dev/null; then
+    echo "Upstream KiriKit is missing the local Hx reader. This build requires https://github.com/OWCramer/KiriKit/pull/1." >&2
+    exit 1
+fi
+git -C "$engine" checkout -q --detach "$revision"
 
 (
     export RUSTFLAGS="--remap-path-prefix=$PWD=/build/shiori --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/build/cargo"
