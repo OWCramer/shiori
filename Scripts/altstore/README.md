@@ -8,7 +8,7 @@ This opt-in iPhone and iPad build is for [AltStore Classic](https://faq.altstore
 2. Add the distributor’s HTTPS source URL in AltStore’s Sources screen and install Shiori. To try a standalone build, save `Shiori.ipa` to Files and select it with **+** in **My Apps**.
 3. Use **Refresh All** to renew the signature. Use the same source and signing account for updates. Check the existing game and load a known save after updating.
 
-Treat a switch between signing accounts, TestFlight and sideloaded builds as a possible change of app identity. Back up saves from **Files → On My iPhone → Shiori → Games** before switching. Cancel any request to replace an installation you want to keep. Removing the app can remove its local data.
+Treat a switch between signing accounts, TestFlight and sideloaded builds as a possible change of app identity. Back up saves under **Files → On My iPhone → Shiori** before switching. Cancel any request to replace an installation you want to keep. Removing the app can remove its local data.
 
 AltStore re-signs the app. This build uses local saves and supports Steam Cloud where the game and engine allow it. It omits iCloud Documents, App Attest player reports and the increased memory entitlement. Large games may have less memory available. If signing changes the bundle identifier, downloads pause in the background and resume when you return. The normal Xcode and TestFlight builds retain their capabilities.
 
@@ -23,7 +23,7 @@ Scripts/altstore/prepare.sh
 Scripts/altstore/build.sh
 ```
 
-Preparation rebuilds the stock iOS frameworks in the ignored `Vendor` directory. It checks out the native engines under `build/engines` using the same revisions as the Swift packages. To update the lock, resolve the dependencies of a fresh XcodeGen project, review the changes and copy its `project.xcworkspace/xcshareddata/swiftpm/Package.resolved` here. Rebuild from a clean checkout after a dependency change.
+Preparation rebuilds the iOS frameworks in the ignored `Vendor` directory. It uses Shiori’s `Scripts/build-kirikit.sh` when present and runs the corresponding check on the embedded framework. For all other engines it uses the Swift package revisions under `build/engines`. To update the lock, resolve the dependencies of a fresh XcodeGen project, review the changes and copy its `project.xcworkspace/xcshareddata/swiftpm/Package.resolved` here. Rebuild from a clean checkout after a dependency change.
 
 The build script generates an isolated Xcode project, defines `SHIORI_ALTSTORE` and signs the device binaries ad hoc without a developer identity. It checks the archive, signatures, entitlements, notices, privacy manifests and required engines. Its output is `build/altstore/export/{Shiori.ipa,Icon.png,SHA256SUMS}`. The default build number is the commit count. Pass a higher positive integer to `build.sh` for another build of the same revision.
 

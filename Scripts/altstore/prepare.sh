@@ -3,8 +3,8 @@
 # If a copy of the MPL was not distributed with this file, You can obtain one at
 # https://mozilla.org/MPL/2.0/.
 
-# Clean iOS prerequisites for an AltStore build, using the stock engine repositories.
-# Native and Swift sources must use the same engine commits.
+# Build the iOS runtimes for AltStore. Use Shiori's native KiriKit build when
+# available. Otherwise build the engine at the Swift package's revision.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 export DEVELOPER_DIR="${DEVELOPER_DIR:-$(xcode-select -p)}"
@@ -29,7 +29,13 @@ if ! "$bison" --version | python3 -c 'import sys; sys.exit(tuple(map(int, sys.st
 fi
 
 mkdir -p build/engines Vendor
-for engine in KiriKit LucaKit SiglusKit; do
+engines=(LucaKit SiglusKit)
+frameworks=(LucaKit/Vendor/ShioriVPX SiglusKit/Vendor/ShioriSiglus)
+if [[ ! -f Scripts/build-kirikit.sh ]]; then
+    engines+=(KiriKit)
+    frameworks+=(KiriKit/Vendor/ShioriKrkr)
+fi
+for engine in "${engines[@]}"; do
     read -r version revision < <(python3 - "$engine" <<'PY'
 import json, sys
 with open("Scripts/altstore/Package.resolved") as file:
@@ -49,7 +55,11 @@ done
 
 Scripts/ffmpeg/fetch-ffmpeg.sh
 Scripts/ffmpeg/build-ios-ffmpeg.sh
-(cd build/engines/KiriKit && Scripts/krkr2/fetch.sh arm64-ios arm64-ios-simulator && Scripts/krkr2/build-framework.sh device simulator)
+if [[ -f Scripts/build-kirikit.sh ]]; then
+    Scripts/build-kirikit.sh
+else
+    (cd build/engines/KiriKit && Scripts/krkr2/fetch.sh arm64-ios arm64-ios-simulator && Scripts/krkr2/build-framework.sh device simulator)
+fi
 (
     export RUSTFLAGS="--remap-path-prefix=$PWD=/build/shiori --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/build/cargo"
     cd build/engines/SiglusKit
@@ -58,7 +68,7 @@ Scripts/ffmpeg/build-ios-ffmpeg.sh
 )
 (cd build/engines/LucaKit && Scripts/luca/fetch-vpx.sh && Scripts/luca/build-ios-vpx.sh)
 Scripts/build-renpy-runtimes.sh
-for framework in KiriKit/Vendor/ShioriKrkr SiglusKit/Vendor/ShioriSiglus LucaKit/Vendor/ShioriVPX; do
+for framework in "${frameworks[@]}"; do
     target="Vendor/${framework##*/}.xcframework"
     rm -rf "$target"
     ditto "build/engines/$framework.xcframework" "$target"

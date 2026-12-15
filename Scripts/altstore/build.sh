@@ -39,6 +39,9 @@ rm -rf "$app/RenPy7Base/lib/python2.7/future/backports/test" \
        "$app/RenPy8Base/lib/python3.9/future/backports/test"
 echo "Checking for excluded engines and validating bundled resources…"
 Scripts/check-no-aether.sh "$app"
+if [[ -f Scripts/check-kirikit.sh ]]; then
+    Scripts/check-kirikit.sh "$app/Frameworks/ShioriKrkr.framework/ShioriKrkr"
+fi
 for name in ShioriKrkr ShioriSiglus RenPy7 RenPy8 MetalANGLE; do
     test -f "$app/Frameworks/$name.framework/PrivacyInfo.xcprivacy"
 done
