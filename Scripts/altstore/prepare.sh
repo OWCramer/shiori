@@ -3,8 +3,7 @@
 # If a copy of the MPL was not distributed with this file, You can obtain one at
 # https://mozilla.org/MPL/2.0/.
 
-# Build the iOS runtimes for AltStore. Use Shiori's native KiriKit build when
-# available. Otherwise build the engine at the Swift package's revision.
+# Build the native runtimes at the same commits as the Swift packages.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 export DEVELOPER_DIR="${DEVELOPER_DIR:-$(xcode-select -p)}"
@@ -36,21 +35,7 @@ if [[ ! -f Scripts/build-kirikit.sh ]]; then
     frameworks+=(KiriKit/Vendor/ShioriKrkr)
 fi
 for engine in "${engines[@]}"; do
-    read -r version revision < <(python3 - "$engine" <<'PY'
-import json, sys
-with open("Scripts/altstore/Package.resolved") as file:
-    (pin,) = [p for p in json.load(file)["pins"] if p["identity"] == sys.argv[1].lower()]
-print(pin["state"]["version"], pin["state"]["revision"])
-PY
-    )
-    dir="build/engines/$engine"
-    if [ ! -d "$dir/.git" ]; then
-        git clone --depth 1 --branch "$version" "https://github.com/OWCramer/$engine.git" "$dir"
-    fi
-    if [ "$(git -C "$dir" rev-parse HEAD)" != "$revision" ] || ! git -C "$dir" diff --quiet HEAD; then
-        echo "Expected a clean $engine at $revision in $dir" >&2
-        exit 1
-    fi
+    Scripts/checkout-engine.sh "$engine"
 done
 
 Scripts/ffmpeg/fetch-ffmpeg.sh

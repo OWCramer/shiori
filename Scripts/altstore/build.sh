@@ -16,20 +16,18 @@ mkdir -p "$OUT"
 STAGE=$(mktemp -d "$OUT/stage.XXXXXXXX")
 trap 'rm -rf "$STAGE"' EXIT
 # Only tracked app inputs, never Signing.local.xcconfig, user data or project.local.yml.
-git ls-files -z -- App Packages project.yml Signing.xcconfig | tar -cf - --null -T - | tar -xf - -C "$STAGE"
+git ls-files -z -- App Packages project.yml Signing.xcconfig Scripts/Package.resolved Scripts/generate-project.sh | tar -cf - --null -T - | tar -xf - -C "$STAGE"
 ln -s "$PWD/Vendor" "$STAGE/Vendor"
-(cd "$STAGE" && xcodegen generate --quiet)
+"$STAGE/Scripts/generate-project.sh"
 project="$STAGE/Shiori.xcodeproj"
 swiftpm="$project/project.xcworkspace/xcshareddata/swiftpm"
-mkdir -p "$swiftpm"
-cp Scripts/altstore/Package.resolved "$swiftpm/Package.resolved"
 
 xcodebuild -project "$project" -scheme Shiori -configuration Release -destination 'generic/platform=iOS' \
     -derivedDataPath "$OUT/DerivedData" -clonedSourcePackagesDirPath "$OUT/SourcePackages" \
     -onlyUsePackageVersionsFromResolvedFile -disableAutomaticPackageResolution \
     CURRENT_PROJECT_VERSION="$BUILD" "SWIFT_ACTIVE_COMPILATION_CONDITIONS=\$(inherited) SHIORI_ALTSTORE" \
     CODE_SIGNING_ALLOWED=NO CODE_SIGN_ENTITLEMENTS= build
-cmp "$swiftpm/Package.resolved" Scripts/altstore/Package.resolved
+cmp "$swiftpm/Package.resolved" Scripts/Package.resolved
 
 app="$STAGE/Payload/Shiori.app"
 mkdir -p "$STAGE/Payload" "$STAGE/export"

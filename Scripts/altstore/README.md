@@ -23,7 +23,9 @@ Scripts/altstore/prepare.sh
 Scripts/altstore/build.sh
 ```
 
-Preparation rebuilds the iOS frameworks in the ignored `Vendor` directory. It uses Shiori’s `Scripts/build-kirikit.sh` when present and runs the corresponding check on the embedded framework. For all other engines it uses the Swift package revisions under `build/engines`. To update the lock, resolve the dependencies of a fresh XcodeGen project, review the changes and copy its `project.xcworkspace/xcshareddata/swiftpm/Package.resolved` here. Rebuild from a clean checkout after a dependency change.
+Preparation rebuilds the iOS frameworks in the ignored `Vendor` directory. The native engine checkouts and the generated Xcode project use `Scripts/Package.resolved`. Each native release tag must match its full commit SHA. When Shiori provides `Scripts/build-kirikit.sh`, preparation uses it with the same lock and packaging checks the embedded framework.
+
+To update the lock, resolve the desired dependencies in Xcode, review the changes and copy `Shiori.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved` to `Scripts/Package.resolved`. Rebuild from a clean checkout after a dependency change.
 
 The build script generates an isolated Xcode project, defines `SHIORI_ALTSTORE` and signs the device binaries ad hoc without a developer identity. It checks the archive, signatures, entitlements, notices, privacy manifests and required engines. Its output is `build/altstore/export/{Shiori.ipa,Icon.png,SHA256SUMS}`. The default build number is the commit count. Pass a higher positive integer to `build.sh` for another build of the same revision.
 
