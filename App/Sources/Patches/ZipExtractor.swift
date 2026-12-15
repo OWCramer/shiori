@@ -73,12 +73,12 @@ enum ZipExtractor {
         for entry in entries {
             try Task.checkCancellation()
             let target = try safeURL(entry.path, under: destination)
+            // Skip Finder metadata directories too. An empty sibling would hide a wrapped game.
+            if entry.path.hasPrefix("__MACOSX/") || (entry.path as NSString).lastPathComponent == ".DS_Store" { continue }
             if entry.isDirectory {
                 try fm.createDirectory(at: target, withIntermediateDirectories: true)
                 continue
             }
-            // macOS Finder adds resource-fork shadows; they aren't part of any patch.
-            if entry.path.hasPrefix("__MACOSX/") || (entry.path as NSString).lastPathComponent == ".DS_Store" { continue }
             guard entry.flags & 1 == 0 else { throw Error.encrypted }
             try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
             let base = done

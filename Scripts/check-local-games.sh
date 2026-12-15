@@ -30,7 +30,8 @@ def archive(name, files, compression=zipfile.ZIP_DEFLATED):
 
 direct = [('data.xp3', header)]
 archive('direct.zip', direct, zipfile.ZIP_STORED)
-archive('wrapped.zip', [('Novel/data.xp3', header), ('Novel/game.exe', b'placeholder'), ('__MACOSX/._x', b'skipped metadata')])
+archive('wrapped.zip', [('Novel/data.xp3', header), ('Novel/game.exe', b'placeholder'),
+                        ('__MACOSX/', b''), ('__MACOSX/Novel/', b''), ('__MACOSX/Novel/._x', b'skipped metadata')])
 archive('multiple.zip', [('A/data.xp3', header), ('B/data.xp3', header)])
 archive('patch.zip', [('patch.xp3', header)])
 archive('bad-header.zip', [('data.xp3', b'bad')])
