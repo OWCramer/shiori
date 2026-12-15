@@ -82,7 +82,7 @@ enum ShioriKrkrRuntime {
         } catch { return false }
     }
 
-    /// Returns an executable name only for a local game verified by the optional Hx reader.
+    /// Returns an executable name only for a local game verified by the Hx reader.
     /// Steam installs and the automation queue keep their existing GARbro checks.
     private static func checkArchives(gameFolder: URL, appID: UInt32?, hasScheme: Bool) throws -> String? {
         let base = gameFolder.appendingPathComponent("base", isDirectory: true)
@@ -101,8 +101,7 @@ enum ShioriKrkrRuntime {
         throw Failure(errorDescription: unsupportedMessage)
     }
 
-    /// Look up the optional probe in the already loaded framework. Older frameworks still
-    /// open ordinary games and report a specific error when the local Hx reader is absent.
+    /// Keep the upstream loader ABI. An older embedded framework can still open ordinary games.
     private static func checkLocalHx(base: URL, exe: String) throws {
         _ = try load()
         let unavailable = Failure(errorDescription: "This build of Shiori doesn’t include the local Hx archive reader.")
