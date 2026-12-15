@@ -46,7 +46,15 @@ enum SaveSync {
         }
     }
 
-    static let containerIdentifier = "iCloud.com.owencramer.vnhub"
+    // AltStore builds have no iCloud Documents entitlement, even if an older
+    // installation left save sync enabled in the game's settings.
+    #if os(iOS) && SHIORI_ALTSTORE
+    private static let containerIdentifier: String? = nil
+    #else
+    private static let containerIdentifier: String? = "iCloud.com.owencramer.vnhub"
+    #endif
+    static var supportsICloud: Bool { containerIdentifier != nil }
+
     static let conflictsFolder = "conflicts"
     /// Modification times within this many seconds count as the same; filesystems
     /// round differently and iCloud preserves seconds, not nanoseconds.
@@ -55,6 +63,7 @@ enum SaveSync {
     /// `<iCloud container>/Saves`, or a test folder from `-ShioriSaveSyncRoot` in debug builds.
     /// Can block while iCloud sets the container up, so call it off the main thread.
     static func remoteRoot() -> URL? {
+        guard let containerIdentifier else { return nil }
         #if DEBUG
         if let path = UserDefaults.standard.string(forKey: "ShioriSaveSyncRoot") {
             return URL(fileURLWithPath: path, isDirectory: true)

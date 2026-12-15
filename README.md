@@ -6,6 +6,10 @@ Shiori doesn't include or sell any games, and this repository holds no game cont
 
 [Join the TestFlight beta](https://testflight.apple.com/join/p6CHjMne) · [Website](https://ocramer.com/apps/shiori) · [Support](https://ocramer.com/apps/shiori/support) · [Privacy Policy](https://ocramer.com/apps/shiori/privacy) · [Compatibility](https://compat.ocramer.com) · [Patches](https://github.com/OWCramer/shiori-patches)
 
+## AltStore Classic
+
+For a self-hosted iPhone and iPad build, see [building and distributing with AltStore Classic](Scripts/altstore/README.md). This optional build supports local saves and Steam Cloud for compatible games. It omits iCloud Documents, player reports and the increased memory entitlement. The standard builds are unchanged.
+
 ## Engines
 
 Shiori runs each game on a native runtime for its engine. Each engine is its own repository and Swift package:

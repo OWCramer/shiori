@@ -602,6 +602,12 @@ final class GameLibrary {
         canUploadSteamCloud(appID) && usesSteamCloud(appID)
     }
 
+    /// Without iCloud Documents, some engines have no remote save destination.
+    func canSyncSaves(_ appID: UInt32, steamEnabled: Bool? = nil) -> Bool {
+        if SaveSync.supportsICloud { return true }
+        return (steamEnabled ?? isSteamCloudEnabled(appID)) && usesSteamCloud(appID) && steamCloudSupport[appID] != false
+    }
+
     /// Spec order: Steam Cloud first, then iCloud.
     func syncAllSaveLocations(appID: UInt32) async {
         await pullSteamCloud(appID: appID)
@@ -663,7 +669,7 @@ final class GameLibrary {
         var label: String {
             switch self {
             case .steamCloud: "Getting Steam Cloud saves…"
-            case .iCloud: "Getting iCloud saves…"
+            case .iCloud: SaveSync.supportsICloud ? "Getting iCloud saves…" : "Starting…"
             case .starting: "Starting…"
             }
         }
@@ -684,7 +690,7 @@ final class GameLibrary {
     }
 
     func isCloudSaveEnabled(_ appID: UInt32) -> Bool {
-        UserDefaults.standard.object(forKey: "iCloudSaves.\(appID)") as? Bool ?? true
+        SaveSync.supportsICloud && (UserDefaults.standard.object(forKey: "iCloudSaves.\(appID)") as? Bool ?? true)
     }
 
     func setCloudSave(_ appID: UInt32, enabled: Bool) {
@@ -714,6 +720,7 @@ final class GameLibrary {
     /// Syncs every installed game's saves with iCloud at launch: first the catch-up (saves
     /// left behind last time go up), then both ways.
     func syncAllSaves() async {
+        guard SaveSync.supportsICloud else { return }
         let installed = installedAppIDs
         for appID in installed { await catchUpICloud(appID: appID) }
         for appID in installed { await syncSaves(appID: appID, direction: .both) }
@@ -928,7 +935,7 @@ final class GameLibrary {
             return
         }
         endingSession = appID
-        #if os(iOS)
+        #if os(iOS) && !SHIORI_ALTSTORE
         // The app closes after a Ren'Py game, so the session's report goes now.
         PlayerReports.shared.ended(appID: appID)
         #endif
@@ -1202,7 +1209,7 @@ final class GameLibrary {
             // this call for as long as it plays, and SDL's nested run loop can only drain the
             // main queue (main-actor tasks, timers) if we aren't already occupying it.
             RunLoop.main.perform(inModes: [.default]) {
-                #if os(iOS)
+                #if os(iOS) && !SHIORI_ALTSTORE
                 PlayerReports.shared.started(appID: appID, name: record.name, engine: engine.engine, engineVersion: engine.version)
                 #endif
                 let status = RenPyEngine.launch(appID: appID, gameFolder: folder, match: engine, saves: saves,
@@ -1415,6 +1422,11 @@ final class GameLibrary {
     /// Asks iOS to keep the download running if the user leaves the app. iOS shows its own
     /// progress UI for it and may decline or end it; then the download pauses as before.
     private func beginBackgroundTask(appID: UInt32, name: String) {
+        #if SHIORI_ALTSTORE
+        // A re-signed app can have a different bundle ID from the permitted wildcard.
+        // With no task, didEnterBackground pauses the download until the app returns.
+        guard let bundleID = Bundle.main.bundleIdentifier, Self.backgroundTaskPrefix == "\(bundleID).download" else { return }
+        #endif
         let identifier = "\(Self.backgroundTaskPrefix).\(appID)"
         guard UIApplication.shared.applicationState == .active, registerBackgroundTask(identifier) else { return }
         let request = BGContinuedProcessingTaskRequest(identifier: identifier, title: "Downloading \(name)", subtitle: "Starting…")
