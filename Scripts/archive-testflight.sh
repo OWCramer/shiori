@@ -15,11 +15,13 @@ if [ -n "$(git status --porcelain)" ]; then echo "Commit first: the build number
 BUILD=$(git rev-list --count HEAD)
 VERSION=$(grep 'MARKETING_VERSION' project.yml | head -1 | sed -E 's/.*"(.*)".*/\1/')
 ./Scripts/add-privacy-manifests.sh >/dev/null
-xcodegen generate --quiet
+./Scripts/generate-project.sh
 rm -rf build/Shiori.xcarchive build/export
 xcodebuild -project Shiori.xcodeproj -scheme Shiori -configuration Release -destination 'generic/platform=iOS' \
+    -onlyUsePackageVersionsFromResolvedFile -disableAutomaticPackageResolution \
     -archivePath build/Shiori.xcarchive CURRENT_PROJECT_VERSION="$BUILD" -allowProvisioningUpdates archive \
     | grep -E "error:|ARCHIVE (SUCCEEDED|FAILED)"
+cmp Scripts/Package.resolved Shiori.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
 # Nothing of the Standard KiriKiri engine (AetherKrkr, GPL-3.0): it left the app on 2026-10-15.
 ./Scripts/check-no-aether.sh build/Shiori.xcarchive/Products/Applications/Shiori.app
 ./Scripts/check-kirikit.sh build/Shiori.xcarchive/Products/Applications/Shiori.app/Frameworks/ShioriKrkr.framework/ShioriKrkr

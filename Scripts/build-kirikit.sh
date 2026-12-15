@@ -14,23 +14,12 @@ if [[ ! -d Vendor/ShioriFFmpeg.xcframework ]]; then
     exit 1
 fi
 
-# Resolve the native engine from upstream main on every run. The Swift package
-# supplies the existing loader, so the reader doesn't need a new package tag.
-if [[ ! -e "$engine" ]]; then
-    git init -q "$engine"
-fi
-if [[ ! -d "$engine/.git" ]] || [[ -n "$(git -C "$engine" status --porcelain)" ]]; then
-    echo "Expected a clean KiriKit build directory. Move $engine aside and rerun $0." >&2
+Scripts/checkout-engine.sh KiriKit
+if [[ ! -x "$engine/Scripts/krkr2/build-local-hx.sh" ]]; then
+    echo "The KiriKit release in Scripts/Package.resolved lacks the local Hx reader." >&2
+    echo "This build requires a release containing https://github.com/OWCramer/KiriKit/pull/1." >&2
     exit 1
 fi
-git -C "$engine" fetch --no-tags --depth 1 https://github.com/OWCramer/KiriKit.git refs/heads/main
-revision=$(git -C "$engine" rev-parse FETCH_HEAD)
-echo "Building OWCramer/KiriKit at $revision"
-if ! git -C "$engine" cat-file -e "$revision:Scripts/krkr2/build-local-hx.sh" 2>/dev/null; then
-    echo "Upstream KiriKit is missing the local Hx reader. This build requires https://github.com/OWCramer/KiriKit/pull/1." >&2
-    exit 1
-fi
-git -C "$engine" checkout -q --detach "$revision"
 
 (
     export RUSTFLAGS="--remap-path-prefix=$PWD=/build/shiori --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/build/cargo"

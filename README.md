@@ -49,7 +49,7 @@ To preview a mixed library on the iOS simulator, launch a Debug build with `-Shi
 
 For iOS, use Xcode 27.1 or later, [XcodeGen](https://github.com/yonaskolb/XcodeGen), and for the engine frameworks CMake, Ninja, Bison 3.8.2 or newer, Python 3 and stable Rust (`rustup target add aarch64-apple-ios aarch64-apple-ios-sim`).
 
-Build the engine frameworks into `Vendor/` (git-ignored) on an Apple Silicon Mac. The iOS build fetches the native engine from [upstream KiriKit](https://github.com/OWCramer/KiriKit) automatically. Check the other repositories out side by side.
+Build the engine frameworks into `Vendor/` (git-ignored) on an Apple Silicon Mac. The iOS build checks out the [upstream KiriKit](https://github.com/OWCramer/KiriKit) release in `Scripts/Package.resolved` and verifies the tag against its full commit SHA. Check the other repositories out side by side.
 
 ```sh
 git clone https://github.com/OWCramer/shiori
@@ -72,19 +72,21 @@ Then generate the project and open it:
 
 ```sh
 cd shiori
-xcodegen generate
+Scripts/generate-project.sh
 open Shiori.xcodeproj
 ```
 
 Set your own team in `Signing.local.xcconfig` (`DEVELOPMENT_TEAM = …`, not committed); the bundle and iCloud container IDs are Shiori's, so change them too for a build of your own.
 
-The engine packages resolve from GitHub by version. To work on an engine and the app together, point the project at your checkouts with a `project.local.yml` (git-ignored) and generate from it:
+`Scripts/generate-project.sh` runs XcodeGen and installs `Scripts/Package.resolved` in the generated workspace. The native KiriKit build and the Swift loader use the same release. To update dependencies, resolve the desired versions in Xcode, review the changes and copy `Shiori.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved` back to `Scripts/Package.resolved`. Rebuild the affected native frameworks.
+
+To work on an engine and the app together, point the project at a separate checkout with a `project.local.yml` (git-ignored) and generate from it.
 
 ```yaml
 include: [project.yml]
 packages:
   KiriKit:
-    path: build/engines/KiriKit
+    path: ../KiriKit
 ```
 
 ```sh
@@ -95,7 +97,7 @@ xcodegen generate --spec project.local.yml
 
 `Scripts/build-kirikit.sh` builds both iOS slices, enables the local Hx reader and checks its entry point before installing the framework and debug symbols. Run it again and clean the Xcode build folder if upgrading from an older framework.
 
-The native build requires [KiriKit #1](https://github.com/OWCramer/KiriKit/pull/1). Each run fetches the `main` branch of `OWCramer/KiriKit`, records the commit in the build log and checks for the reader before compiling. The Swift package supplies the existing loader, which can use the reader without a new package release.
+The native build requires a KiriKit release containing [KiriKit #1](https://github.com/OWCramer/KiriKit/pull/1). The build stops before compiling KiriKit if the locked release lacks the reader.
 
 The reader uses selected routines from [xp3-brute](https://github.com/xmoezzz/xp3-brute/tree/0bc162ef1e5acc8dc2841d9aabe05a4b6467366a). Its build verifies source hashes and uses a locked Rust dependency list.
 
