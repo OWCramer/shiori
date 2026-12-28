@@ -40,8 +40,11 @@ final class PlayerReports {
         var id: UInt32 { appID }
     }
 
+    /// Reports are signed with App Attest, which a sideloaded copy can't use.
+    static var isAvailable: Bool { !Distribution.isSideloaded }
+
     var isSharing: Bool {
-        get { access(keyPath: \.isSharing); return UserDefaults.standard.bool(forKey: Self.sharingKey) }
+        get { access(keyPath: \.isSharing); return Self.isAvailable && UserDefaults.standard.bool(forKey: Self.sharingKey) }
         set {
             withMutation(keyPath: \.isSharing) { UserDefaults.standard.set(newValue, forKey: Self.sharingKey) }
             if newValue { Task { await registerIfNeeded() } }

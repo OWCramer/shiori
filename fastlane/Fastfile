@@ -1,0 +1,40 @@
+default_platform(:ios)
+
+def asc_key
+  app_store_connect_api_key(
+    key_id: ENV.fetch("ASC_KEY_ID"),
+    issuer_id: ENV.fetch("ASC_ISSUER_ID"),
+    key_content: ENV.fetch("ASC_PRIVATE_KEY"),
+    is_key_content_base64: true
+  )
+end
+
+platform :ios do
+  desc "Install Shiori's App Store provisioning profile and report its name as `profile`"
+  lane :provision do
+    # readonly: false makes the profile if it's missing. It carries the App ID's capabilities
+    # (iCloud, App Attest, increased memory), which must already be on in the developer portal.
+    sigh(api_key: asc_key, platform: "ios", readonly: false)
+    name = lane_context[SharedValues::SIGH_NAME]
+    UI.user_error!("sigh reported no profile name") if name.to_s.empty?
+    File.write(ENV.fetch("GITHUB_OUTPUT"), "profile=#{name}\n", mode: "a")
+  end
+
+  desc "Upload a signed IPA to TestFlight and hand it to the testers"
+  lane :beta do |options|
+    # External groups come from the TESTFLIGHT_GROUPS repository variable, comma separated.
+    # Empty: internal testers only.
+    groups = ENV["TESTFLIGHT_GROUPS"].to_s.split(",").map(&:strip).reject(&:empty?)
+    UI.important("No external groups: internal testers only") if groups.empty?
+    # Waits for Apple's processing, since a build can't be given to testers before that.
+    pilot(
+      api_key: asc_key,
+      ipa: options.fetch(:ipa),
+      changelog: File.read(options.fetch(:notes)).strip,
+      skip_waiting_for_build_processing: false,
+      distribute_external: groups.any?,
+      groups: groups.any? ? groups : nil,
+      notify_external_testers: true
+    )
+  end
+end

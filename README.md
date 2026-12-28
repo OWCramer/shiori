@@ -6,6 +6,14 @@ Shiori doesn't include or sell any games, and this repository holds no game cont
 
 [Join the TestFlight beta](https://testflight.apple.com/join/p6CHjMne) · [Website](https://ocramer.com/apps/shiori) · [Support](https://ocramer.com/apps/shiori/support) · [Privacy Policy](https://ocramer.com/apps/shiori/privacy) · [Compatibility](https://compat.ocramer.com) · [Patches](https://github.com/OWCramer/shiori-patches)
 
+## Installing
+
+- **TestFlight:** [join the beta](https://testflight.apple.com/join/p6CHjMne).
+- **AltStore or SideStore:** add the source `https://owcramer.github.io/shiori/altstore.json`.
+- **IPA:** download the unsigned `Shiori.ipa` from the [latest release](https://github.com/OWCramer/shiori/releases/latest) and install it with the sideloading tool you use.
+
+All three are the same build. AltStore and other sideloading sign it with your own Apple account, so there it can't sync saves through iCloud or send compatibility data. Steam Cloud works for the games that support it.
+
 ## Engines
 
 Shiori runs each game on a native runtime for its engine. Each engine is its own repository and Swift package:
@@ -49,13 +57,13 @@ Then generate the project and open it:
 
 ```sh
 cd shiori
-xcodegen generate
+Scripts/generate-project.sh
 open Shiori.xcodeproj
 ```
 
 Set your own team in `Signing.local.xcconfig` (`DEVELOPMENT_TEAM = …`, not committed); the bundle and iCloud container IDs are Shiori's, so change them too for a build of your own.
 
-The engine packages resolve from GitHub by version. To work on an engine and the app together, point the project at your checkouts with a `project.local.yml` (git-ignored) and generate from it:
+The engine packages come from GitHub at the versions locked in `Scripts/Package.resolved`. To work on an engine and the app together, point the project at your checkouts with a `project.local.yml` (git-ignored) and generate from it:
 
 ```yaml
 include: [project.yml]
