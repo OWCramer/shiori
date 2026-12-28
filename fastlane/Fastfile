@@ -30,7 +30,7 @@ platform :ios do
     pilot(
       api_key: asc_key,
       ipa: options.fetch(:ipa),
-      changelog: File.read(options.fetch(:notes)).strip,
+      changelog: "Shiori #{options.fetch(:release)}\n\n#{File.read(options.fetch(:notes)).strip}",
       skip_waiting_for_build_processing: false,
       distribute_external: groups.any?,
       groups: groups.any? ? groups : nil,

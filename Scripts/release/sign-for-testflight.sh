@@ -14,9 +14,18 @@ OUT=${2:-build/testflight}
 : "${PROFILE:?Set PROFILE to the name of the App Store provisioning profile}"
 TEAM_ID=${TEAM_ID:-63LV533T6V}
 BUNDLE_ID=com.owencramer.vnhub
+# The version TestFlight sees, the same for every release: Apple reviews the first build of a
+# version in full, and later builds of it often need none. Shiori shows its real version.
+# Only change this once this version is live on the App Store, which closes it to new builds.
+TESTFLIGHT_VERSION=0.1.0
 APP=$ARCHIVE/Products/Applications/Shiori.app
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
+
+RELEASE=$(plutil -extract CFBundleShortVersionString raw "$APP/Info.plist")
+plutil -replace ShioriRelease -string "$RELEASE" "$APP/Info.plist"
+plutil -replace CFBundleShortVersionString -string "$TESTFLIGHT_VERSION" "$APP/Info.plist"
+plutil -replace ApplicationProperties.CFBundleShortVersionString -string "$TESTFLIGHT_VERSION" "$ARCHIVE/Info.plist"
 
 # The export takes the entitlements from the archived app's signature and signs over it, so
 # give the unsigned app an ad-hoc one that names them.

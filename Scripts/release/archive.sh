@@ -10,8 +10,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 VERSION=$(sed -n 's/^ *MARKETING_VERSION: "\([0-9.]*\)".*/\1/p' project.yml)
 if [ -n "${1:-}" ] && [ "$1" != "$VERSION" ]; then echo "project.yml is $VERSION, not $1" >&2; exit 1; fi
-# Commits on this branch, so a newer release always has a higher build number.
-BUILD=$(git rev-list --count HEAD)
+BUILD=$(Scripts/build-number.sh)
 ARCHIVE=build/Shiori.xcarchive
 APP=$ARCHIVE/Products/Applications/Shiori.app
 

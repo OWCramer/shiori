@@ -123,7 +123,7 @@ final class PlayerReports {
 
     private static let sharingKey = "ShareCompatibilityData"
     private static let askAfterMinutes = 30
-    private static let appVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
+    private static let appVersion = Distribution.version
 
     private var running: Running? {
         get { UserDefaults.standard.data(forKey: "PlayerReports.running").flatMap { try? JSONDecoder().decode(Running.self, from: $0) } }

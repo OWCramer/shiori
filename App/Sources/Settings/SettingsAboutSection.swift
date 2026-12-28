@@ -8,9 +8,8 @@ import SwiftUI
 /// Settings' last section: the version, What's New, the controls guide, and the public lists Shiori reads.
 struct SettingsAboutSection: View {
     private var version: String {
-        let short = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
-        return build.map { "\(short) (\($0))" } ?? short
+        return build.map { "\(Distribution.version) (\($0))" } ?? Distribution.version
     }
 
     var body: some View {

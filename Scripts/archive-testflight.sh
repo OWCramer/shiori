@@ -5,7 +5,7 @@
 #
 # Archives a Release build for TestFlight and exports the App Store Connect IPA into
 # build/export (nothing is uploaded). Releases do this on GitHub instead (.github/RELEASING.md);
-# this is for a build from your own Mac. The build number is the commit count on this branch,
+# this is for a build from your own Mac. The build number follows the commit count on this branch,
 # so each archive from a newer commit is higher than the last.
 # Upload afterwards with Xcode's Organizer (Window › Organizer › Distribute App), or
 # Transporter with build/export/Shiori.ipa.
@@ -13,7 +13,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 if [ -n "$(git status --porcelain)" ]; then echo "Commit first: the build number comes from the commit count."; exit 1; fi
-BUILD=$(git rev-list --count HEAD)
+BUILD=$(Scripts/build-number.sh)
 VERSION=$(grep 'MARKETING_VERSION' project.yml | head -1 | sed -E 's/.*"(.*)".*/\1/')
 ./Scripts/add-privacy-manifests.sh >/dev/null
 ./Scripts/generate-project.sh
