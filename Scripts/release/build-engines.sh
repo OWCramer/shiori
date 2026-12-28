@@ -37,6 +37,12 @@ if [ -L Vendor ]; then echo "Vendor is a link to $(readlink Vendor); use a check
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 export DEVELOPER_DIR_OVERRIDE=$DEVELOPER_DIR
 export SHIORI_FFMPEG=$PWD
+# krkrsdl3, a source of KiriKit's, was deleted from GitHub in December 2026. KiriKit asks for
+# one commit by its hash, which git checks, so a mirror can only supply the same files.
+export GIT_CONFIG_COUNT=1
+export GIT_CONFIG_KEY_0=url.https://github.com/KoiYuri/krkrsdl3.insteadOf
+export GIT_CONFIG_VALUE_0=https://github.com/krkrsdl3/krkrsdl3
+
 mkdir -p Vendor build/engines
 for engine in "${ENGINES[@]}"; do
     read -r version commit <<< "$(pin "$engine")"
