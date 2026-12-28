@@ -10,7 +10,8 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 VERSION=$(sed -n 's/^ *MARKETING_VERSION: "\([0-9.]*\)".*/\1/p' project.yml)
 if [ -n "${1:-}" ] && [ "$1" != "$VERSION" ]; then echo "project.yml is $VERSION, not $1" >&2; exit 1; fi
-BUILD=$(Scripts/build-number.sh)
+# The time of the build, UTC, so each one is higher than the last: 202612280415.
+BUILD=$(date -u +%Y%m%d%H%M)
 ARCHIVE=build/Shiori.xcarchive
 APP=$ARCHIVE/Products/Applications/Shiori.app
 

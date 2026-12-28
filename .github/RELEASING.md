@@ -10,15 +10,21 @@
 | AltStore | a new version in <https://owcramer.github.io/shiori/altstore.json> |
 | TestFlight | the same build, signed, for internal testers and the `TESTFLIGHT_GROUPS` groups |
 
-All three have the same code, build number (from the commits on `main`) and engines. The unsigned app has one extra Info.plist key, `ShioriSideloaded`, which turns off iCloud saves and compatibility reports: both need Shiori's own signature.
+All three have the same code, build number (when it was built, UTC, as `202612280415`) and engines. The unsigned app has one extra Info.plist key, `ShioriSideloaded`, which turns off iCloud saves and compatibility reports: both need Shiori's own signature.
 
 ## TestFlight's version
 
 TestFlight builds are all version 0.1.0 with a rising build number, so that a release doesn't start a new version for Apple to review in full. Apple can still choose to review any build for external testers; internal testers never wait. The app and TestFlight's notes show the real version. The version is `TESTFLIGHT_VERSION` in `Scripts/release/sign-for-testflight.sh`; it has to go up once 0.1.0 is live on the App Store.
 
+## Going to 1.0
+
+Breaking changes (`feat!: …`) only raise the minor version before 1.0, so 1.0 is a choice: merge a commit whose message ends with the line `Release-As: 1.0.0`. The next release PR is then 1.0.0, and GitHub, the IPA and AltStore all say 1.0.0.
+
+For TestFlight or the App Store to say 1.0 too, set `TESTFLIGHT_VERSION` to the version in App Store Connect in the same change. Its first build gets a full TestFlight review. Once that version is live on the App Store, set the next one.
+
 ## If a channel fails
 
-Re-run the failed jobs from the run's page: the channels don't depend on each other, apart from AltStore, which needs the IPA on the release. To ship a release again from scratch, run the Ship workflow with its tag. TestFlight refuses a build number it already has.
+Re-run the failed jobs from the run's page: the channels don't depend on each other, apart from AltStore, which needs the IPA on the release. To ship a release again from scratch, run the Ship workflow with its tag. It gets a new build number, so every channel takes it.
 
 ## Engines
 
