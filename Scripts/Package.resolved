@@ -1,5 +1,5 @@
 {
-  "originHash" : "1f04f3bbf2bf917ceff6c7f20c57ebcbc6f89525df240f59f8e2f15ea33f6890",
+  "originHash" : "bcb7b1c6cc18bd29a66fda679c8bcd5ef3567b98b3be9410b21ee01ac84949a3",
   "pins" : [
     {
       "identity" : "artemiskit",
@@ -15,8 +15,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/OWCramer/CatSystemKit.git",
       "state" : {
-        "revision" : "88c739ee2e9bd0229b46e6d363a3d32109ebacf8",
-        "version" : "0.1.2"
+        "revision" : "de63c604e6ec614df80e04150acf792bbb7272e2",
+        "version" : "0.1.3"
       }
     },
     {
