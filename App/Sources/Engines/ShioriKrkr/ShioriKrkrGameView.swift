@@ -109,7 +109,7 @@ enum ShioriKrkrRuntime {
         FileManager.default.createFile(atPath: file.path, contents: nil)
         engineLog = try? FileHandle(forWritingTo: file)
         let device = UIDevice.current
-        engineLog?.write(Data("Shiori \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] ?? "") (\(Bundle.main.infoDictionary?["CFBundleVersion"] ?? "")), \(device.model) \(device.systemName) \(device.systemVersion)\n".utf8))
+        engineLog?.write(Data("Shiori \(Distribution.version) (\(Bundle.main.infoDictionary?["CFBundleVersion"] ?? "")), \(device.model) \(device.systemName) \(device.systemVersion)\n".utf8))
         for folder in ["base", "patch"] {
             let names = (try? FileManager.default.contentsOfDirectory(atPath: gameFolder.appendingPathComponent(folder).path))?.sorted() ?? []
             engineLog?.write(Data("\(folder)/: \(names.joined(separator: ", "))\n".utf8))

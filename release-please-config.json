@@ -1,0 +1,20 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "bootstrap-sha": "d337d85d874b2dd7ad420707001b76da06843757",
+  "packages": {
+    ".": {
+      "release-type": "simple",
+      "package-name": "shiori",
+      "include-component-in-tag": false,
+      "include-v-in-tag": true,
+      "bump-minor-pre-major": true,
+      "extra-files": [{ "type": "generic", "path": "project.yml" }],
+      "changelog-sections": [
+        { "type": "feat", "section": "New" },
+        { "type": "fix", "section": "Fixed" },
+        { "type": "perf", "section": "Faster" },
+        { "type": "revert", "section": "Reverted" }
+      ]
+    }
+  }
+}

@@ -36,7 +36,9 @@ struct SignInIntro: View {
             VStack(alignment: .leading, spacing: 12) {
                 SignInFeature(systemImage: "arrow.down.circle", text: "Downloads your games straight from Steam.")
                 SignInFeature(systemImage: "play.circle", text: "Plays them here: Ren'Py, KiriKiri, Artemis and more.")
-                SignInFeature(systemImage: "icloud", text: "Keeps your saves with Steam Cloud and iCloud.")
+                SignInFeature(systemImage: "icloud", text: SaveSync.supportsICloud
+                    ? "Keeps your saves with Steam Cloud and iCloud."
+                    : "Syncs saves with Steam Cloud for supported games.")
             }
             .frame(maxWidth: 380, alignment: .leading)
             }

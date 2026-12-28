@@ -1,4 +1,4 @@
-PackinOne, lzfs, gfxEffect and LayerExDraw come from krkrsdl3 (https://github.com/krkrsdl3/krkrsdl3). Shiori's changes to them are published with Shiori's source.
+PackinOne, lzfs, gfxEffect and LayerExDraw come from krkrsdl3 (https://github.com/OWCramer/krkrsdl3). Shiori's changes to them are published with Shiori's source.
 
 Copyright (c), W.Dee and contributors All rights reserved.
 Contributors

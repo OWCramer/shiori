@@ -26,6 +26,7 @@ struct LibraryGameMenuItems: View {
                     .disabled(games.launchPhase(for: appID) != nil)
             }
             Button("Sync Saves Now", systemImage: "arrow.triangle.2.circlepath.icloud", action: syncSaves)
+                .disabled(!games.canSyncSaves(appID))
             Button("Open Folder in Files", systemImage: "folder", action: openFolder)
         case .notInstalled:
             Button("Download", systemImage: "arrow.down.circle", action: download)
