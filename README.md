@@ -2,9 +2,17 @@
 
 A player for the visual novels you own, on iPhone, iPad and Apple TV. Connect Steam to download your PC games, or start with games from Files on iPhone and iPad. Play with touch, a keyboard and pointer, or a controller.
 
-Shiori doesn't include or sell any games, and this repository holds no game content. On iPhone and iPad, Local Games also plays compatible KiriKiri games you own outside Steam.
+Shiori doesn't include or sell any games, and this repository holds no game content. Local imports currently support compatible KiriKiri games.
 
 [Join the TestFlight beta](https://testflight.apple.com/join/p6CHjMne) · [Website](https://ocramer.com/apps/shiori) · [Support](https://ocramer.com/apps/shiori/support) · [Privacy Policy](https://ocramer.com/apps/shiori/privacy) · [Compatibility](https://compat.ocramer.com) · [Patches](https://github.com/OWCramer/shiori-patches)
+
+## Installing
+
+- **TestFlight:** [join the beta](https://testflight.apple.com/join/p6CHjMne).
+- **AltStore or SideStore:** add the source `https://owcramer.github.io/shiori/altstore.json`.
+- **IPA:** download the unsigned `Shiori.ipa` from the [latest release](https://github.com/OWCramer/shiori/releases/latest) and install it with the sideloading tool you use.
+
+All three are the same build. AltStore and other sideloading sign it with your own Apple account, so there it can't sync saves through iCloud or send compatibility data. Steam Cloud works for the games that support it.
 
 ## Engines
 
@@ -19,7 +27,7 @@ Shiori runs each game on a native runtime for its engine. Each engine is its own
 | Luca System | [LucaKit](https://github.com/OWCramer/LucaKit) | Shiori's own interpreter (Swift) |
 | CatSystem2 | [CatSystemKit](https://github.com/OWCramer/CatSystemKit) | Shiori's own interpreter (Swift), and the E-mote renderer KiriKit uses |
 
-Movies use an LGPL build of FFmpeg (`Scripts/ffmpeg`, see below). Steam sign-in, downloads and Steam Cloud are `Packages/SteamKit`.
+Movies use an LGPL build of FFmpeg ([shiori-ffmpeg](https://github.com/OWCramer/shiori-ffmpeg), see below). Steam sign-in, downloads and Steam Cloud are `Packages/SteamKit`.
 
 ## Local Games on iPhone and iPad
 
@@ -39,7 +47,7 @@ Only submitting a search sends the query to [VNDB](https://api.vndb.org/kana). N
 
 Imports stay on this device across Steam refreshes and sign-outs. They don’t use Steam ownership records, synced collections, cloud saves or player reports.
 
-For KiriKiri Z games with Hx archives, keep the original Windows executable beside the XP3 files. The iOS build includes a [local Hx reader](#hx-support-for-local-imports) for compatible editions. Shiori checks the folder during import and tests archive support when you choose **Play**.
+Importing a game checks its folder structure. Playback depends on the version of KiriKit included with Shiori.
 
 Run `Scripts/check-local-games.sh` on a Mac with Xcode for generated import fixtures. An optional path to a trusted folder or ZIP adds a private import and reload test without running game scripts.
 
@@ -47,40 +55,22 @@ To preview a mixed library on the iOS simulator, launch a Debug build with `-Shi
 
 ## Building
 
-For iOS, use Xcode 27.1 or later, [XcodeGen](https://github.com/yonaskolb/XcodeGen), and for the engine frameworks CMake, Ninja, Bison 3.8.2 or newer, Python 3 and stable Rust (`rustup target add aarch64-apple-ios aarch64-apple-ios-sim`).
-
-Build the engine frameworks into `Vendor/` (git-ignored) on an Apple Silicon Mac. The iOS build checks out the [upstream KiriKit](https://github.com/OWCramer/KiriKit) release in `Scripts/Package.resolved` and verifies the tag against its full commit SHA. Check the other repositories out side by side.
+Needs Xcode 26 or later and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
 
 ```sh
 git clone https://github.com/OWCramer/shiori
-git clone https://github.com/OWCramer/SiglusKit
-git clone https://github.com/OWCramer/LucaKit
-```
-
-Then build each one (every script is safe to re-run):
-
-```sh
-(cd shiori && Scripts/ffmpeg/fetch-ffmpeg.sh && Scripts/ffmpeg/build-ios-ffmpeg.sh)
-(cd shiori && Scripts/build-kirikit.sh)
-(cd SiglusKit && Scripts/siglus/fetch-siglus.sh && Scripts/siglus/build-ios-framework.sh)
-(cd LucaKit && Scripts/luca/fetch-vpx.sh && Scripts/luca/build-ios-vpx.sh)
-(cd shiori && Scripts/build-renpy-runtimes.sh && Scripts/tv/build-renpy-tv.sh)
-cp -R SiglusKit/Vendor/ShioriSiglus.xcframework LucaKit/Vendor/ShioriVPX.xcframework shiori/Vendor/
-```
-
-Then generate the project and open it:
-
-```sh
 cd shiori
+Scripts/build-renpy-runtimes.sh    # Ren'Py, into Vendor/ (git-ignored)
+Scripts/tv/build-renpy-tv.sh       # only for the Apple TV app
 Scripts/generate-project.sh
 open Shiori.xcodeproj
 ```
 
+The other engines come prebuilt with their Swift packages, so there is nothing else to compile.
+
 Set your own team in `Signing.local.xcconfig` (`DEVELOPMENT_TEAM = …`, not committed); the bundle and iCloud container IDs are Shiori's, so change them too for a build of your own.
 
-`Scripts/generate-project.sh` runs XcodeGen and installs `Scripts/Package.resolved` in the generated workspace. The native KiriKit build and the Swift loader use the same release. To update dependencies, resolve the desired versions in Xcode, review the changes and copy `Shiori.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved` back to `Scripts/Package.resolved`. Rebuild the affected native frameworks.
-
-To work on an engine and the app together, point the project at a separate checkout with a `project.local.yml` (git-ignored) and generate from it.
+The engine packages come from GitHub at the versions locked in `Scripts/Package.resolved`. To work on an engine and the app together, build its library as its README says, point the project at your checkout with a `project.local.yml` (git-ignored) and generate from it. A package uses the library in its own `Vendor/` instead of the released one when it's there:
 
 ```yaml
 include: [project.yml]
@@ -93,33 +83,24 @@ packages:
 xcodegen generate --spec project.local.yml
 ```
 
-### Hx support for local imports
-
-`Scripts/build-kirikit.sh` builds both iOS slices, enables the local Hx reader and checks its entry point before installing the framework and debug symbols. Run it again and clean the Xcode build folder if upgrading from an older framework.
-
-The native build requires a KiriKit release containing [KiriKit #1](https://github.com/OWCramer/KiriKit/pull/1). The build stops before compiling KiriKit if the locked release lacks the reader.
-
-The reader uses selected routines from [xp3-brute](https://github.com/xmoezzz/xp3-brute/tree/0bc162ef1e5acc8dc2841d9aabe05a4b6467366a). Its build verifies source hashes and uses a locked Rust dependency list.
-
-Steam games keep their existing archive checks. For local Hx games without an existing scheme, the reader inspects a supported Windows executable as data and checks the primary archive before launch. It keeps the session state in memory. It cannot run Windows executables or process DRM wrappers. Other archives or scripts may still be incompatible.
-
-After building the framework, run the reader tests from the Shiori root.
+KiriKit's engine is embedded separately (`Scripts/fetch-kirikit-engine.sh` says why), so link yours too:
 
 ```sh
-(cd build/engines/KiriKit && cargo test --locked --manifest-path Engine/LocalHx/Cargo.toml --target-dir build/local-hx)
+rm -rf Engines/ShioriKrkr.xcframework
+ln -s ../../KiriKit/Vendor/ShioriKrkr.xcframework Engines/
 ```
 
 ## Licence
 
 Shiori is free software under the [Mozilla Public License 2.0](LICENSE). Third-party components keep their own licences; the app shows their notices in Settings › About › Acknowledgements (`App/Resources/Acknowledgements`).
 
-FFmpeg, FriBidi and pygame_sdl2 are LGPL and linked statically: the build scripts above rebuild them from source, so a modified copy can be linked into Shiori.
+FFmpeg, FriBidi and pygame_sdl2 are LGPL and linked statically. Each engine's release has the source its library was built from and the scripts that build it, so a modified copy can be linked into Shiori.
 
 ### FFmpeg (LGPL)
 
-Shiori links FFmpeg n8.0.3 ([source](https://github.com/FFmpeg/FFmpeg/tree/n8.0.3)) statically, under the LGPL-2.1-or-later. `Scripts/ffmpeg/fetch-ffmpeg.sh` fetches that tag and `Scripts/ffmpeg/build-ios-ffmpeg.sh` builds it (`build-ffmpeg-macos.sh` for KiriKit's Mac harness) with `--disable-everything --disable-autodetect` and only: demuxers asf, mpegps and mpegvideo; decoders wmv1, wmv2, wmv3, vc1, wmav1, wmav2, wmapro, wmalossless, mpeg1video, mpeg2video, mp2 and mp3; parsers mpegvideo and mpegaudio. No GPL, non-free or version-3 parts are enabled.
+Shiori links FFmpeg n8.0.3 ([source](https://github.com/FFmpeg/FFmpeg/tree/n8.0.3)) statically, under the LGPL-2.1-or-later. [shiori-ffmpeg](https://github.com/OWCramer/shiori-ffmpeg) builds it with `--disable-everything --disable-autodetect` and only: demuxers asf, mpegps and mpegvideo; decoders wmv1, wmv2, wmv3, vc1, wmav1, wmav2, wmapro, wmalossless, mpeg1video, mpeg2video, mp2 and mp3; parsers mpegvideo and mpegaudio. No GPL, non-free or version-3 parts are enabled.
 
-To relink Shiori with a modified FFmpeg: change the source fetched into `Vendor/ffmpeg`, rerun `build-ios-ffmpeg.sh` (it writes `Vendor/ShioriFFmpeg.xcframework`), rebuild KiriKit and SiglusKit's frameworks as above so they pick it up, then rebuild the app. On request, the FFmpeg source and build scripts for any released version are available from me@ocramer.com.
+To relink Shiori with a modified FFmpeg: change the source and rebuild it as shiori-ffmpeg's README says, rebuild KiriKit's framework against it, then build the app with both as local checkouts, as above. On request, the FFmpeg source and build scripts for any released version are available from me@ocramer.com.
 
 Shiori isn't affiliated with or endorsed by Valve. Steam is a trademark of Valve Corporation.
 

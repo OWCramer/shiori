@@ -40,8 +40,11 @@ final class PlayerReports {
         var id: UInt32 { appID }
     }
 
+    /// Reports are signed with App Attest, which a sideloaded copy can't use.
+    static var isAvailable: Bool { !Distribution.isSideloaded }
+
     var isSharing: Bool {
-        get { access(keyPath: \.isSharing); return UserDefaults.standard.bool(forKey: Self.sharingKey) }
+        get { access(keyPath: \.isSharing); return Self.isAvailable && UserDefaults.standard.bool(forKey: Self.sharingKey) }
         set {
             withMutation(keyPath: \.isSharing) { UserDefaults.standard.set(newValue, forKey: Self.sharingKey) }
             if newValue { Task { await registerIfNeeded() } }
@@ -120,7 +123,7 @@ final class PlayerReports {
 
     private static let sharingKey = "ShareCompatibilityData"
     private static let askAfterMinutes = 30
-    private static let appVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
+    private static let appVersion = Distribution.version
 
     private var running: Running? {
         get { UserDefaults.standard.data(forKey: "PlayerReports.running").flatMap { try? JSONDecoder().decode(Running.self, from: $0) } }

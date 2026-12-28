@@ -616,6 +616,12 @@ final class GameLibrary {
         canUploadSteamCloud(appID) && usesSteamCloud(appID)
     }
 
+    /// Without iCloud Documents, some engines have no remote save destination.
+    func canSyncSaves(_ appID: UInt32, steamEnabled: Bool? = nil) -> Bool {
+        if SaveSync.supportsICloud { return true }
+        return (steamEnabled ?? isSteamCloudEnabled(appID)) && usesSteamCloud(appID) && steamCloudSupport[appID] != false
+    }
+
     /// Spec order: Steam Cloud first, then iCloud.
     func syncAllSaveLocations(appID: UInt32) async {
         await pullSteamCloud(appID: appID)
@@ -677,7 +683,7 @@ final class GameLibrary {
         var label: String {
             switch self {
             case .steamCloud: "Getting Steam Cloud saves…"
-            case .iCloud: "Getting iCloud saves…"
+            case .iCloud: SaveSync.supportsICloud ? "Getting iCloud saves…" : "Starting…"
             case .starting: "Starting…"
             }
         }
@@ -698,7 +704,7 @@ final class GameLibrary {
     }
 
     func isCloudSaveEnabled(_ appID: UInt32) -> Bool {
-        UserDefaults.standard.object(forKey: "iCloudSaves.\(appID)") as? Bool ?? true
+        SaveSync.supportsICloud && (UserDefaults.standard.object(forKey: "iCloudSaves.\(appID)") as? Bool ?? true)
     }
 
     func setCloudSave(_ appID: UInt32, enabled: Bool) {
@@ -728,6 +734,7 @@ final class GameLibrary {
     /// Syncs every installed game's saves with iCloud at launch: first the catch-up (saves
     /// left behind last time go up), then both ways.
     func syncAllSaves() async {
+        guard SaveSync.supportsICloud else { return }
         let installed = installedAppIDs
         for appID in installed { await catchUpICloud(appID: appID) }
         for appID in installed { await syncSaves(appID: appID, direction: .both) }
@@ -1429,6 +1436,9 @@ final class GameLibrary {
     /// Asks iOS to keep the download running if the user leaves the app. iOS shows its own
     /// progress UI for it and may decline or end it; then the download pauses as before.
     private func beginBackgroundTask(appID: UInt32, name: String) {
+        // A sideloaded app's bundle ID can differ from the one Info.plist permits tasks for.
+        // With no task, the download pauses in the background until the app returns.
+        guard let bundleID = Bundle.main.bundleIdentifier, Self.backgroundTaskPrefix == "\(bundleID).download" else { return }
         let identifier = "\(Self.backgroundTaskPrefix).\(appID)"
         guard UIApplication.shared.applicationState == .active, registerBackgroundTask(identifier) else { return }
         let request = BGContinuedProcessingTaskRequest(identifier: identifier, title: "Downloading \(name)", subtitle: "Starting…")

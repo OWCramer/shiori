@@ -118,10 +118,6 @@ final class LocalGameLibrary {
         return UUID(uuidString: String(name.dropFirst(6)))
     }
 
-    nonisolated static func isLocalFolder(_ folder: URL) -> Bool {
-        identifier(folder) != nil && folder.deletingLastPathComponent().standardizedFileURL == gamesDirectory.standardizedFileURL
-    }
-
     @discardableResult
     func importGame(from source: URL) async throws -> LocalGame {
         try Task.checkCancellation()

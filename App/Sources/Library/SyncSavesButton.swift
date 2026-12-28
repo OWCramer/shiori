@@ -30,7 +30,7 @@ struct SyncSavesButton: View {
         }
         .buttonStyle(.glass)
         .buttonBorderShape(.circle)
-        .disabled(spinning)
+        .disabled(spinning || !games.canSyncSaves(appID))
         .accessibilityLabel(spinning ? "Syncing saves" : "Sync Saves Now")
         .onChange(of: syncing) { _, now in if !now { requested = false } }
     }

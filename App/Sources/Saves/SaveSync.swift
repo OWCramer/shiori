@@ -47,6 +47,10 @@ enum SaveSync {
     }
 
     static let containerIdentifier = "iCloud.com.owencramer.vnhub"
+    /// Sideloaded copies can't use Shiori's container, even if an earlier TestFlight install
+    /// left save sync on in a game's settings.
+    static var supportsICloud: Bool { !Distribution.isSideloaded }
+
     static let conflictsFolder = "conflicts"
     /// Modification times within this many seconds count as the same; filesystems
     /// round differently and iCloud preserves seconds, not nanoseconds.
@@ -55,6 +59,7 @@ enum SaveSync {
     /// `<iCloud container>/Saves`, or a test folder from `-ShioriSaveSyncRoot` in debug builds.
     /// Can block while iCloud sets the container up, so call it off the main thread.
     static func remoteRoot() -> URL? {
+        guard supportsICloud else { return nil }
         #if DEBUG
         if let path = UserDefaults.standard.string(forKey: "ShioriSaveSyncRoot") {
             return URL(fileURLWithPath: path, isDirectory: true)

@@ -61,14 +61,12 @@ struct SettingsScreen: View {
                 } footer: {
                     Text("Sharpens KiriKiri games drawn at 720p. Applies the next time a game starts.")
                 }
-                Section {
-                    if steam.hasAccount {
+                if steam.hasAccount && PlayerReports.isAvailable {
+                    Section {
                         Toggle(isOn: Binding(get: { PlayerReports.shared.isSharing }, set: { PlayerReports.shared.isSharing = $0 })) {
                             Label("Share Compatibility Data", systemImage: "chart.bar")
                         }
-                    }
-                } footer: {
-                    if steam.hasAccount {
+                    } footer: {
                         Text("Sends each Steam game's play time, unexpected exits and your rating to the compatibility list, with your device model and iOS version. Nothing about your Steam account or saves.")
                     }
                 }

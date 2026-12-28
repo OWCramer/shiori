@@ -9,7 +9,7 @@ import Foundation
 /// (ASF with WMV 7/8/9 or VC-1 pictures and WMA 1/2, Pro or Lossless sound, planetarian HD's
 /// movie) and MPEG-1/2 video. siglus_rs's own decoders for these are ports of FFmpeg's, which
 /// Shiori builds without; the app's LGPL FFmpeg
-/// (`Scripts/ffmpeg/build-ios-ffmpeg.sh`) does the decoding instead. The engine reads the
+/// (the shiori-ffmpeg package) does the decoding instead. The engine reads the
 /// file through callbacks and turns the pictures into its own frames; OMV movies stay with the
 /// engine (Theora).
 enum SiglusMedia {

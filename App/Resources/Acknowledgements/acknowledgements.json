@@ -74,12 +74,6 @@
   "file": "GARbro.txt"
  },
  {
-  "name": "xp3-brute",
-  "version": "0.3.7",
-  "licence": "MIT",
-  "file": "xp3-brute.txt"
- },
- {
   "name": "LuckSystem",
   "licence": "MIT",
   "file": "LuckSystem.txt"
@@ -220,7 +214,7 @@
   "file": "siglus_rs.txt"
  },
  {
-  "name": "Rust crates (KiriKiri and Siglus)",
+  "name": "Rust crates (Siglus)",
   "licence": "MIT, Apache 2.0 and others",
   "file": "Rust-crates.txt"
  },

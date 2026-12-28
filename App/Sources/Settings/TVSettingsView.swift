@@ -72,7 +72,7 @@ struct SettingsView: View {
 
                 Section {
                     LabeledContent("Ren'Py runtime", value: RenPyEngine.runtimeVersion)
-                    LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?")
+                    LabeledContent("Version", value: Distribution.version)
                 }
             }
             .navigationTitle("Settings")

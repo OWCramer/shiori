@@ -1,0 +1,57 @@
+name: Internal TestFlight
+
+# Merging a pull request labelled `internal` sends main to TestFlight's internal testers only.
+# On push rather than the pull request's own event, which has no secrets for forks.
+on:
+  push:
+    branches: [main]
+  # Send current main without a pull request.
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  label:
+    name: Check label
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      ship: ${{ steps.label.outputs.ship }}
+      notes: ${{ steps.label.outputs.notes }}
+    steps:
+      - id: label
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            echo "ship=true" >> "$GITHUB_OUTPUT"
+            echo "notes=Latest main (${GITHUB_SHA:0:7})" >> "$GITHUB_OUTPUT"
+            exit
+          fi
+          pulls=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls")
+          notes=$(jq -r '[.[] | select(.merged_at and any(.labels[]; .name == "internal"))][0] // empty
+            | "\(.title) (#\(.number))" | gsub("[\r\n]"; " ")' <<< "$pulls")
+          if [ -n "$notes" ]; then
+            echo "ship=true" >> "$GITHUB_OUTPUT"
+            echo "notes=$notes" >> "$GITHUB_OUTPUT"
+          else
+            echo "Not from a pull request labelled internal: nothing to send"
+          fi
+
+  ship:
+    name: Ship
+    needs: label
+    if: needs.label.outputs.ship == 'true'
+    # ship.yml's release jobs ask for this; they don't run without a tag.
+    permissions:
+      contents: write
+    uses: ./.github/workflows/ship.yml
+    with:
+      internal: true
+      notes: ${{ needs.label.outputs.notes }}
+    secrets: inherit

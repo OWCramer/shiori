@@ -5,6 +5,7 @@ DerivedData/
 *.xcuserstate
 .swiftpm/
 Vendor/
+Engines/
 build/
 Scripts/kirikiri/harness/harness
 Scripts/kirikiri/harness/libshiorieval.dylib

@@ -1,0 +1,20 @@
+{
+  "name": "Shiori",
+  "subtitle": "Play the visual novels you own.",
+  "description": "The official AltStore source for Shiori, a visual novel player for iPhone and iPad.",
+  "website": "https://ocramer.com/apps/shiori",
+  "iconURL": "https://owcramer.github.io/shiori/altstore/icon.png",
+  "featuredApps": ["com.owencramer.vnhub"],
+  "apps": [
+    {
+      "name": "Shiori",
+      "bundleIdentifier": "com.owencramer.vnhub",
+      "developerName": "Owen Cramer",
+      "subtitle": "Play the visual novels you own.",
+      "localizedDescription": "A player for the visual novels you own, on iPhone and iPad. Sign in with your Steam account, download your PC games onto the device, and play them with touch, a keyboard and pointer, or a controller.\n\nShiori doesn't include or sell any games.\n\nThis version is signed with your own Apple account, so it can't sync saves through iCloud. Steam Cloud works for the games that support it.",
+      "iconURL": "https://owcramer.github.io/shiori/altstore/icon.png",
+      "category": "games"
+    }
+  ],
+  "news": []
+}

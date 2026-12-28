@@ -11,7 +11,7 @@ settings:
   base:
     CODE_SIGN_STYLE: Automatic
     SWIFT_VERSION: "6.0"
-    MARKETING_VERSION: "0.1.0"
+    MARKETING_VERSION: "0.1.0" # x-release-please-version
     CURRENT_PROJECT_VERSION: "1"
 packages:
   Kingfisher:
@@ -24,15 +24,18 @@ packages:
     from: "0.1.0"
   SiglusKit:
     url: https://github.com/OWCramer/SiglusKit.git
-    from: "0.1.0"
+    from: "0.1.3"
   KiriKit:
     url: https://github.com/OWCramer/KiriKit.git
-    from: "0.1.0"
+    from: "0.1.4"
   LucaKit:
     url: https://github.com/OWCramer/LucaKit.git
-    from: "0.1.0"
+    from: "0.1.3"
   CatSystemKit:
     url: https://github.com/OWCramer/CatSystemKit.git
+    from: "0.1.0"
+  shiori-ffmpeg:
+    url: https://github.com/OWCramer/shiori-ffmpeg.git
     from: "0.1.0"
 targets:
   Shiori:
@@ -114,34 +117,30 @@ targets:
         product: ArtemisKit
       - package: Kingfisher
       # Shiori's KiriKiri engine (krkr2's core with Shiori's environment and Metal compositor;
-      # Phase 23), built by Scripts/build-kirikit.sh with local Hx support.
-      # The upstream loader opens the embedded framework with dlopen when a game starts.
+      # Phase 23), as one dynamic framework exporting only
+      # shiorikrkr.h. Embedded but not linked: it is opened with dlopen when a game starts, so it
+      # comes from Scripts/fetch-kirikit-engine.sh, not the package.
       - package: KiriKit
         product: CKiriKit
       - package: KiriKit
         product: KiriKit
-      - framework: Vendor/ShioriKrkr.xcframework
+      - framework: Engines/ShioriKrkr.xcframework
         embed: true
         link: false
+      # siglus_rs, the SiglusEngine runtime (MPL-2.0), and its C interface. The package embeds it
+      # as one dynamic framework.
       - package: SiglusKit
         product: CSiglus
+      # With libvpx's VP9 decoder (CVPX): Luca System movies and animated effects are VP9 WebM.
       - package: LucaKit
         product: LucaKit
       # CatSystem2 (NEKOPARA Vol. 3), Shiori's own interpreter. iPhone and iPad only for now.
       - package: CatSystemKit
         product: CatSystemKit
-      # siglus_rs, the SiglusEngine runtime (MPL-2.0), as one dynamic framework
-      # (Scripts/siglus/build-ios-framework.sh). Exports only the engine's C interface.
-      - framework: Vendor/ShioriSiglus.xcframework
-        embed: true
-      # libvpx's VP9 decoder, static (Scripts/luca/build-ios-vpx.sh): Luca System movies and
-      # animated effects are VP9 WebM.
-      - framework: Vendor/ShioriVPX.xcframework
-        embed: false
-      # FFmpeg's ASF demuxer and WMV 9 / WMA 2 decoders only, static, LGPL-2.1+
-      # (Scripts/ffmpeg/build-ios-ffmpeg.sh): NEKOPARA Vol. 3's movies are WMV.
-      - framework: Vendor/ShioriFFmpeg.xcframework
-        embed: false
+      # FFmpeg's ASF demuxer and WMV 9 / WMA 2 decoders only, static, LGPL-2.1+: NEKOPARA
+      # Vol. 3's movies are WMV.
+      - package: shiori-ffmpeg
+        product: ShioriFFmpeg
       # Ren'Py runtimes from Scripts/build-renpy-runtimes.sh, loaded with dlopen when a game
       # starts (each carries its own CPython and SDL2, so they can't both be linked).
       - framework: Vendor/RenPy8.xcframework
@@ -232,11 +231,9 @@ targets:
       - package: ArtemisKit
         product: ArtemisKit
       - package: Kingfisher
+      # With libvpx's VP9 decoder (CVPX): Luca System movies and animated effects are VP9 WebM.
       - package: LucaKit
         product: LucaKit
-      # libvpx with tvOS slices (Scripts/luca/build-ios-vpx.sh): Luca movies and effects.
-      - framework: Vendor/ShioriVPX.xcframework
-        embed: false
       # Ren'Py runtimes retagged for tvOS (Scripts/tv/build-renpy-tv.sh), loaded as on iOS.
       - framework: Vendor/tv/RenPy8.xcframework
         embed: true
