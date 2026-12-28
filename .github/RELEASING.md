@@ -12,6 +12,10 @@
 
 All three have the same code, build number (when it was built, UTC, as `202612280415`) and engines. The unsigned app has one extra Info.plist key, `ShioriSideloaded`, which turns off iCloud saves and compatibility reports: both need Shiori's own signature.
 
+## Internal builds
+
+Label a pull request `internal` before merging it, and the merge sends `main` to TestFlight's internal testers: no release, no external testers, no review. The Internal TestFlight workflow does the same for current `main` when run by hand. The app shows the last release's version; the build number tells the builds apart.
+
 ## TestFlight's version
 
 TestFlight builds are all version 0.1.0 with a rising build number, so that a release doesn't start a new version for Apple to review in full. Apple can still choose to review any build for external testers; internal testers never wait. The app and TestFlight's notes show the real version. The version is `TESTFLIGHT_VERSION` in `Scripts/release/sign-for-testflight.sh`; it has to go up once 0.1.0 is live on the App Store.
