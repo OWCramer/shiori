@@ -267,8 +267,8 @@ add("libvpx", "1.15.2", "BSD 3-Clause", "libvpx.txt", rd(V / "libvpx/LICENSE") +
 add("FFmpeg", "8.0.3", "LGPL 2.1 or later", "FFmpeg.txt",
     "Shiori uses FFmpeg's libavformat, libavcodec and libavutil, built under the LGPL 2.1 or later "
     "(no GPL or non-free parts), for CatSystem2, KiriKiri and Siglus games' Windows Media and MPEG movies. "
-    "FFmpeg's source and Shiori's build script (Scripts/ffmpeg/build-ios-ffmpeg.sh) are published with "
-    "Shiori's source, so a modified FFmpeg can be relinked.\n\n" + rd(V / "ffmpeg/LICENSE.md") + sep("GNU Lesser General Public License 2.1") + LGPL21)
+    "FFmpeg's source and the build scripts are published at https://github.com/OWCramer/shiori-ffmpeg, "
+    "so a modified FFmpeg can be relinked.\n\n" + rd(V / "ffmpeg/LICENSE.md") + sep("GNU Lesser General Public License 2.1") + LGPL21)
 add("GARbro", None, "MIT", "GARbro.txt",
     "Shiori's CxDec and Hx decryption (ShioriKrkr) are ported from GARbro, and its KIF and HG-3 readers follow GARbro's format code.\n\n" + rd(V / "garbro/LICENSE"))
 add("LuckSystem", None, "MIT", "LuckSystem.txt",
@@ -286,7 +286,7 @@ add("KiriKiri plug-ins (wamsoft)", None, "KiriKiri License", "wamsoft.txt",
     "(https://github.com/wamsoft) are distributed under the same licence as the KiriKiri engine:\n\n" + KIRIKIRI
     + sep("CxImage (in layerExImage)") + rd(V / "upstream-plugins/wamsoft/layerExImage/LICENSE.TXT"))
 add("krkrsdl3", "358b046", "KiriKiri License", "krkrsdl3.txt",
-    "PackinOne, lzfs, gfxEffect and LayerExDraw come from krkrsdl3 (https://github.com/krkrsdl3/krkrsdl3). "
+    "PackinOne, lzfs, gfxEffect and LayerExDraw come from krkrsdl3 (https://github.com/OWCramer/krkrsdl3). "
     "Shiori's changes to them are published with Shiori's source.\n\n" + rd(V / "krkrsdl3/LICENSE"))
 add("VelocityTracker (Android)", None, "Apache 2.0", "VelocityTracker.txt",
     "Copyright (C) 2012 The Android Open Source Project\n\n" + APACHE)

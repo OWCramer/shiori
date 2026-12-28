@@ -14,9 +14,9 @@ mkdir -p "$ARCHIVE/dSYMs"
 for fw in "$ARCHIVE"/Products/Applications/Shiori.app/Frameworks/*.framework; do
     name=$(basename "$fw" .framework)
     dsym="$ARCHIVE/dSYMs/$name.framework.dSYM"
-    built="$REPO/Vendor/$name.dSYM/device/$name.framework.dSYM"
+    built="$REPO/Engines/$name.xcframework/ios-arm64/dSYMs/$name.framework.dSYM"
     [ ! -d "$dsym" ] || continue
-    # ShioriKrkr keeps the real one from its build (KiriKit, Scripts/krkr2/build-framework.sh).
+    # KiriKit ships the real one with its engine.
     if [ -d "$built" ]; then
         cp -R "$built" "$dsym"
     else

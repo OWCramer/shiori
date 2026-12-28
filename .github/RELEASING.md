@@ -6,7 +6,7 @@
 
 | Channel | What it gets |
 |---|---|
-| GitHub release | `Shiori.ipa` (unsigned), the engines' source and checksums |
+| GitHub release | `Shiori.ipa` (unsigned) and its checksum |
 | AltStore | a new version in <https://owcramer.github.io/shiori/altstore.json> |
 | TestFlight | the same build, signed, for internal testers and the `TESTFLIGHT_GROUPS` groups |
 
@@ -32,7 +32,11 @@ Re-run the failed jobs from the run's page: the channels don't depend on each ot
 
 ## Engines
 
-`Scripts/Package.resolved` locks the engine versions for every build. After tagging an engine release, run `Scripts/generate-project.sh --update` and commit the lock. The native engines are cached, and take about 35 minutes when KiriKit, SiglusKit, LucaKit or their build scripts change.
+KiriKit, SiglusKit, LucaKit and shiori-ffmpeg publish their native libraries prebuilt, with the source they were built from, on their own GitHub releases. Shiori downloads them and never compiles them. To release one, run its Release workflow with the new version.
+
+`Scripts/Package.resolved` locks the engine versions for every build. After an engine release, run `Scripts/generate-project.sh --update` and commit the lock.
+
+The Ren'Py runtimes are the exception: they are linked here from Ren'Py's own prebuilt libraries, and cached.
 
 ## Setup, once
 

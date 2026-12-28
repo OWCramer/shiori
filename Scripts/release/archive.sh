@@ -21,6 +21,7 @@ mkdir -p build
 xcodebuild archive -project Shiori.xcodeproj -scheme Shiori -configuration Release \
     -destination 'generic/platform=iOS' -archivePath "$ARCHIVE" \
     -derivedDataPath build/DerivedData -onlyUsePackageVersionsFromResolvedFile \
+    -packageAuthorizationProvider netrc \
     CURRENT_PROJECT_VERSION="$BUILD" CODE_SIGNING_ALLOWED=NO > build/archive.log 2>&1 \
     || { grep -E "error:" build/archive.log | sort -u | head -30; tail -5 build/archive.log; exit 1; }
 

@@ -59,7 +59,7 @@ jobs:
 
       - name: Select Xcode
         run: &select-xcode |
-          # The engines' scripts use /Applications/Xcode.app, so point that at the right one.
+          # The Ren'Py script uses /Applications/Xcode.app, so point that at the right one.
           for app in /Applications/Xcode*.app; do
             build=$(/usr/libexec/PlistBuddy -c 'Print :ProductBuildVersion' "$app/Contents/version.plist")
             if [ "$build" = "$XCODE_BUILD" ]; then found=$(cd "$app" && pwd -P); fi
@@ -74,42 +74,24 @@ jobs:
           sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
           xcodebuild -version
 
-      - name: Engine cache key
-        id: engines
-        run: echo "key=engines-$XCODE_BUILD-$(Scripts/release/build-engines.sh --key)" >> "$GITHUB_OUTPUT"
-
-      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
-        id: cache
+      # The other engines come prebuilt from their own releases (Scripts/generate-project.sh).
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        id: renpy
         with:
-          key: ${{ steps.engines.outputs.key }}
-          path: &engine-paths |
-            Vendor/*.xcframework
+          key: renpy-${{ env.XCODE_BUILD }}-${{ hashFiles('Scripts/fetch-renios.sh', 'Scripts/build-renpy-runtimes.sh', 'Scripts/add-privacy-manifests.sh', 'Scripts/privacy/**', 'App/RenPy/**') }}
+          path: |
+            Vendor/RenPy7.xcframework
+            Vendor/RenPy8.xcframework
             Vendor/RenPy7Base
             Vendor/RenPy8Base
-            Vendor/ShioriKrkr.dSYM
             Vendor/renios/MetalANGLE.xcframework
-            Vendor/Shiori-engine-sources.tar.xz
+
+      - name: Build the Ren'Py runtimes
+        if: steps.renpy.outputs.cache-hit != 'true'
+        run: Scripts/build-renpy-runtimes.sh
 
       - name: Build tools
         run: command -v xcodegen || brew install xcodegen
-
-      - name: Build the engines
-        if: steps.cache.outputs.cache-hit != 'true'
-        run: |
-          for tool in cmake ninja nasm; do command -v "$tool" || brew install "$tool"; done
-          # Apple's bison is too old for KiriKit's grammar.
-          brew install bison
-          bison=$(brew --prefix bison)
-          export PATH="$bison/bin:$PATH"
-          rustup target add aarch64-apple-ios aarch64-apple-ios-sim
-          Scripts/release/build-engines.sh
-
-      # Saved before the app is built, so a failure after this doesn't cost the engines again.
-      - uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
-        if: steps.cache.outputs.cache-hit != 'true'
-        with:
-          key: ${{ steps.engines.outputs.key }}
-          path: *engine-paths
 
       - name: Archive
         run: Scripts/release/archive.sh "${TAG#v}"
@@ -117,8 +99,7 @@ jobs:
       - name: Package the unsigned IPA
         run: |
           Scripts/release/package-ipa.sh build/Shiori.xcarchive build/release
-          cp Vendor/Shiori-engine-sources.tar.xz build/release/
-          (cd build/release && shasum -a 256 Shiori.ipa Shiori-engine-sources.tar.xz > SHA256SUMS)
+          (cd build/release && shasum -a 256 Shiori.ipa > SHA256SUMS)
           tar -czf build/Shiori.xcarchive.tar.gz -C build Shiori.xcarchive
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
