@@ -9,7 +9,7 @@ extension GameLibrary {
     func canPlayLocal(_ game: LocalGame) -> Bool {
         launching == nil && runningGameAppID == nil && kirikiriSession == nil &&
             LocalGameLibrary.shared.progress == nil &&
-            LocalGameLibrary.shared.games.contains { $0.id == game.id }
+            LocalGameLibrary.shared.games.contains { $0.id == game.id && !$0.filesMissing }
     }
 
     func playLocal(_ game: LocalGame) {
@@ -24,7 +24,7 @@ extension LocalGameLibrary {
     /// Populate the size and play history of games imported before the library tracked
     /// them. Read file attributes off the main thread, never the game data itself.
     func backfillMetadata() async {
-        for game in games where game.sizeBytes == nil {
+        for game in games where game.sizeBytes == nil && !game.filesMissing {
             let (size, latestSave) = await Task.detached(priority: .utility) {
                 let size = Self.filesSize(in: game.folder.appending(path: "base"))
                 let saves = SaveInventory.read(gameFolder: game.folder, engine: game.engine)

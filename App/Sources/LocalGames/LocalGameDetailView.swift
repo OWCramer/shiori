@@ -191,11 +191,15 @@ struct LocalGameDetailView: View {
                     Text("Local Game · \(EngineDetection.displayName(for: game.engine))")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
-                    actions(game)
-                    Text("To leave the game, hold two fingers on the screen.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
+                    if game.filesMissing {
+                        LocalGameRestoreView(game: game)
+                    } else {
+                        actions(game)
+                        Text("To leave the game, hold two fingers on the screen.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                    }
                     details(game)
                         .padding(.top, 14)
                 }
@@ -239,13 +243,15 @@ struct LocalGameDetailView: View {
                 GamePageValueRow(title: "Last played", value: played.formatted(.relative(presentation: .named)))
             }
             GamePageValueRow(title: "Imported", value: game.installedAt.formatted(date: .abbreviated, time: .omitted))
-            if let size = game.sizeBytes {
+            if game.filesMissing {
+                GamePageValueRow(title: "Game files", value: "Not on this device", valueStyle: .orange)
+            } else if let size = game.sizeBytes {
                 GamePageValueRow(title: "Game files", value: size.formatted(.byteCount(style: .file)))
             }
             GameFolderRow(folder: game.folder)
             GamePageRow {
                 Button("Delete Game and Saves", systemImage: "trash", role: .destructive) { confirmingDelete = true }
-                    .disabled(games.kirikiriSession?.folder == game.folder)
+                    .disabled(games.kirikiriSession?.folder == game.folder || LocalGameLibrary.shared.restoring == game.id)
             }
         }
     }

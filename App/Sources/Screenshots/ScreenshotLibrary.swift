@@ -218,6 +218,7 @@ enum ScreenshotLibrary {
                 for directory in ["base", "saves"] {
                     try? fm.createDirectory(at: game.appending(path: directory), withIntermediateDirectories: true)
                 }
+                fm.createFile(atPath: game.appending(path: "base/data.xp3").path, contents: nil)
                 try? name.write(to: game.appending(path: "title.txt"), atomically: true, encoding: .utf8)
                 if index == 0 {
                     let history: [String: Any] = ["lastPlayed": now.addingTimeInterval(-3600).timeIntervalSinceReferenceDate,

@@ -42,7 +42,8 @@ struct HomeShelves {
                                        lastActivity: history.lastActivity(game.appID)?.date,
                                        continuing: history.isContinuing(game.appID)))
         }
-        for game in local {
+        // Without its files a game can't play; its page, in Visual Novels, says how to put them back.
+        for game in local where !game.filesMissing {
             installed.append(Installed(game: .local(game), installedAt: game.installedAt, playable: true,
                                        lastActivity: game.lastPlayed,
                                        continuing: game.lastPlayed != nil && !game.removedFromContinuePlaying))

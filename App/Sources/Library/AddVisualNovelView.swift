@@ -21,7 +21,8 @@ struct AddVisualNovelView: View {
     }
 
     var body: some View {
-        let importing = LocalGameLibrary.shared.progress != nil
+        // Files being put back into a game (LocalGameRestoreView) don't hold this sheet open.
+        let importing = LocalGameLibrary.shared.progress != nil && LocalGameLibrary.shared.restoring == nil
         NavigationStack {
             Group {
                 if steam.hasAccount {

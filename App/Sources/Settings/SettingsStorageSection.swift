@@ -25,7 +25,7 @@ struct SettingsStorageSection: View {
         let downloads = games.installedRecords.values.map {
             Item(id: "game-\($0.appID)", name: $0.name, sizeBytes: $0.sizeBytes)
         }
-        let local = LocalGameLibrary.shared.games.map {
+        let local = LocalGameLibrary.shared.games.filter { !$0.filesMissing }.map {
             Item(id: "local-\($0.id)", name: "\($0.name) · Local", sizeBytes: $0.sizeBytes ?? 0)
         }
         if !steam.hasAccount, !downloads.isEmpty {
@@ -43,7 +43,7 @@ struct SettingsStorageSection: View {
 
     var body: some View {
         let installed = installed
-        let gameCount = games.installedRecords.count + LocalGameLibrary.shared.games.count
+        let gameCount = games.installedRecords.count + LocalGameLibrary.shared.games.count { !$0.filesMissing }
         let total = installed.reduce(0) { $0 + $1.sizeBytes }
         Section {
             VStack(alignment: .leading, spacing: 12) {

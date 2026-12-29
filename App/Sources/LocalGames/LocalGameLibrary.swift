@@ -17,6 +17,9 @@ struct LocalGame: Identifiable, Hashable, Sendable {
     var lastPlayed: Date?
     var removedFromContinuePlaying = false
     fileprivate(set) var artwork: Artwork?
+    /// Game files stay out of backups, so a restored or transferred iPhone brings back the
+    /// folder (saves, title, cover) without them. LocalGameLibrary.restoreFiles puts them back.
+    fileprivate(set) var filesMissing = false
 
     /// Keep title.txt as the original name. Existing VNDB selections already store
     /// the matching title, so they also work offline without rewriting the import.
@@ -43,6 +46,14 @@ struct LocalGame: Identifiable, Hashable, Sendable {
 
     var coverURL: URL? {
         artwork.map { folder.appending(path: "cover-\($0.id.uuidString).jpg") }
+    }
+
+    fileprivate var base: URL { folder.appending(path: "base", directoryHint: .isDirectory) }
+
+    /// Every import has data.xp3 at the root of `base`.
+    fileprivate mutating func checkFiles() {
+        let data = base.appending(path: "data.xp3")
+        filesMissing = (try? data.resourceValues(forKeys: [.fileResourceTypeKey]).fileResourceType) != .regular
     }
 
     // Every import that passes validation today uses this engine.
@@ -90,8 +101,11 @@ final class LocalGameLibrary {
 
     private let root: URL
     private var importing: UUID?
+    private var cancelImporting: (() -> Void)?
     private(set) var games: [LocalGame]
     private(set) var progress: Double?
+    /// The game `progress` is putting files back into, nil for a new import.
+    private(set) var restoring: UUID?
 
     init(root: URL = LocalGameLibrary.gamesDirectory) {
         self.root = root
@@ -108,6 +122,7 @@ final class LocalGameLibrary {
             else { return nil }
             var game = LocalGame(id: id, importName: name, folder: folder, installedAt: info.creationDate ?? .distantPast)
             game.loadMetadata()
+            game.checkFiles()
             return game
         }.sorted(by: LocalGame.byName)
     }
@@ -120,15 +135,53 @@ final class LocalGameLibrary {
 
     @discardableResult
     func importGame(from source: URL) async throws -> LocalGame {
+        let game = try await copying { [root] id, progress in
+            try LocalImport.install(source: source, id: id, root: root, progress: progress)
+        }
+        games.append(game)
+        games.sort(by: LocalGame.byName)
+        return game
+    }
+
+    /// Put back the files of a game that lost them. Its saves, history, title and cover stay.
+    func restoreFiles(of id: UUID, from source: URL) async throws {
+        guard let game = games.first(where: { $0.id == id }) else { throw CocoaError(.fileNoSuchFile) }
+        guard importing == nil else { throw LocalImportError.busy }
+        restoring = id
+        defer { restoring = nil }
+        let size = try await copying { importID, progress in
+            try LocalImport.restore(source: source, id: importID, into: game, progress: progress)
+        }
+        update(id) { game in
+            game.sizeBytes = size
+            game.checkFiles()
+        }
+    }
+
+    func cancelImport() { cancelImporting?() }
+
+    /// Files can go or come back while Shiori is in the background (the Files app, a Mac).
+    /// Files put back that way also need keeping out of backups.
+    func refreshFiles() {
+        for index in games.indices where games[index].id != restoring {
+            var game = games[index]
+            game.checkFiles()
+            if !game.filesMissing { try? LocalImport.excludeFromBackup(game.base) }
+            if game != games[index] { games[index] = game }
+        }
+    }
+
+    /// One copy at a time, off the main thread, with its progress and cancellation.
+    private func copying<T: Sendable>(_ work: @escaping @Sendable (UUID, @escaping ZipExtractor.Progress) throws -> T) async throws -> T {
         try Task.checkCancellation()
         guard importing == nil else { throw LocalImportError.busy }
         let id = UUID()
         importing = id
         progress = 0
-        defer { importing = nil; progress = nil }
-        let task = Task.detached(priority: .userInitiated) { [root] in
+        defer { importing = nil; progress = nil; cancelImporting = nil }
+        let task = Task.detached(priority: .userInitiated) {
             var shown = 0.0
-            return try LocalImport.install(source: source, id: id, root: root) { written, total, _ in
+            return try work(id) { written, total, _ in
                 guard total > 0 else { return }
                 let fraction = Double(written) / Double(total)
                 guard fraction - shown >= 0.005 else { return }
@@ -138,14 +191,12 @@ final class LocalGameLibrary {
                 }
             }
         }
-        let game = try await withTaskCancellationHandler {
+        cancelImporting = { task.cancel() }
+        return try await withTaskCancellationHandler {
             try await task.value
         } onCancel: {
             task.cancel()
         }
-        games.append(game)
-        games.sort(by: LocalGame.byName)
-        return game
     }
 
     func recordLaunch(_ id: UUID) {
@@ -226,9 +277,66 @@ private enum LocalImportError: LocalizedError {
 }
 
 private enum LocalImport {
-    /// Read the Files provider's coordinated URL while its security scope is active.
+    /// A checked copy of a game, waiting in the temporary folder.
+    private struct Staged {
+        let folder: URL
+        let base: URL
+        let name: String
+        let sizeBytes: UInt64
+    }
+
     /// Only a finished game, with its own saves folder, moves into the library.
     static func install(source: URL, id: UUID, root: URL, progress: @escaping ZipExtractor.Progress) throws -> LocalGame {
+        try staging(source, id: id, progress: progress) { staged in
+            let fm = FileManager.default
+            let ready = staged.folder
+            try fm.createDirectory(at: ready.appending(path: "saves", directoryHint: .isDirectory), withIntermediateDirectories: true)
+            let title = ready.appending(path: "title.txt")
+            try staged.name.write(to: title, atomically: true, encoding: .utf8)
+            try fm.createDirectory(at: root, withIntermediateDirectories: true)
+            let folder = root.appending(path: "local-\(id.uuidString)", directoryHint: .isDirectory)
+            try Task.checkCancellation()
+            let installedAt = (try? title.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast
+            try fm.moveItem(at: ready, to: folder)
+            let imported = LocalGame(id: id, importName: staged.name, folder: folder, installedAt: installedAt,
+                                     sizeBytes: staged.sizeBytes)
+            try? imported.saveMetadata()
+            return imported
+        }
+    }
+
+    /// Moves the finished copy in as the game's `base`, replacing what's left of the old one.
+    /// Returns its size.
+    static func restore(source: URL, id: UUID, into game: LocalGame, progress: @escaping ZipExtractor.Progress) throws -> UInt64 {
+        try staging(source, id: id, progress: progress) { staged in
+            let fm = FileManager.default
+            let old = staged.folder.appending(path: "old", directoryHint: .isDirectory)
+            try Task.checkCancellation()
+            let replaces = fm.fileExists(atPath: game.base.path)
+            if replaces { try fm.moveItem(at: game.base, to: old) }
+            do {
+                try fm.moveItem(at: staged.base, to: game.base)
+            } catch {
+                if replaces { try? fm.moveItem(at: old, to: game.base) }
+                throw error
+            }
+            return staged.sizeBytes
+        }
+    }
+
+    /// The game can always be imported again; keep gigabytes out of iCloud device backups.
+    static func excludeFromBackup(_ base: URL) throws {
+        var base = base
+        guard try base.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup != true else { return }
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try base.setResourceValues(values)
+    }
+
+    /// Read the Files provider's coordinated URL while its security scope is active. The copy is
+    /// checked before `finish` moves it, and whatever is left of it is deleted afterwards.
+    private static func staging<T>(_ source: URL, id: UUID, progress: @escaping ZipExtractor.Progress,
+                                   finish: (Staged) throws -> T) throws -> T {
         let scoped = source.startAccessingSecurityScopedResource()
         defer { if scoped { source.stopAccessingSecurityScopedResource() } }
         let fm = FileManager.default
@@ -267,23 +375,11 @@ private enum LocalImport {
         let game = try gameRoot(in: contents)
         let name = game == contents ? sourceName : game.lastPathComponent
         let ready = staging.appending(path: "game", directoryHint: .isDirectory)
-        try fm.createDirectory(at: ready.appending(path: "saves", directoryHint: .isDirectory), withIntermediateDirectories: true)
-        var base = ready.appending(path: "base", directoryHint: .isDirectory)
+        try fm.createDirectory(at: ready, withIntermediateDirectories: true)
+        let base = ready.appending(path: "base", directoryHint: .isDirectory)
         try fm.moveItem(at: game, to: base)
-        var values = URLResourceValues()
-        values.isExcludedFromBackup = true
-        try base.setResourceValues(values)
-        try name.write(to: ready.appending(path: "title.txt"), atomically: true, encoding: .utf8)
-
-        try fm.createDirectory(at: root, withIntermediateDirectories: true)
-        let folder = root.appending(path: "local-\(id.uuidString)", directoryHint: .isDirectory)
-        try Task.checkCancellation()
-        let title = ready.appending(path: "title.txt")
-        let installedAt = (try? title.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast
-        try fm.moveItem(at: ready, to: folder)
-        let imported = LocalGame(id: id, importName: name, folder: folder, installedAt: installedAt, sizeBytes: sizeBytes)
-        try? imported.saveMetadata()
-        return imported
+        try excludeFromBackup(base)
+        return try finish(Staged(folder: ready, base: base, name: name, sizeBytes: sizeBytes))
     }
 
     /// Unwrap at most one folder. A loose patch.xp3 alone is not a game.

@@ -195,10 +195,16 @@ struct ShowcaseShell: View {
             .environment(shell)
         }
         .preferredColorScheme(.dark)
-        .task { await LocalGameLibrary.shared.backfillMetadata() }
+        .task {
+            LocalGameLibrary.shared.refreshFiles()
+            await LocalGameLibrary.shared.backfillMetadata()
+        }
         .task(id: games.installedRecords.keys.sorted()) { refreshSaves() }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { refreshSaves() }
+            if phase == .active {
+                refreshSaves()
+                LocalGameLibrary.shared.refreshFiles()
+            }
         }
         .onAppear(perform: restoreTab)
         .onChange(of: steam.hasAccount) { _, connected in

@@ -38,7 +38,8 @@ enum LibrarySection: Hashable {
     #if os(iOS)
     func contains(_ game: LocalGame) -> Bool {
         switch self {
-        case .visualNovels, .installed: true
+        case .visualNovels: true
+        case .installed: !game.filesMissing
         case .recentlyPlayed: game.lastPlayed != nil
         case let .engine(key): game.engine == key
         }

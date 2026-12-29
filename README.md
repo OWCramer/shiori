@@ -45,6 +45,8 @@ To add or change a match, tap **More (⋯)** beside **Play** and choose **Edit T
 
 Only submitting a search sends the query to [VNDB](https://api.vndb.org/kana). No account or API key is needed. Shiori shows covers with at least one rating and no flags for sexual content or violence. The selected title and cover are stored with that import for offline use. Artwork belongs to its respective creators.
 
+Game files stay out of device backups. After you move to a new iPhone or restore one, each local game is still in Visual Novels with its saves, title and cover. Open its page and choose **Restore Game Files** to pick the same folder or ZIP again.
+
 Imports stay on this device across Steam refreshes and sign-outs. They don’t use Steam ownership records, synced collections, cloud saves or player reports.
 
 Importing a game checks its folder structure. Playback depends on the version of KiriKit included with Shiori.

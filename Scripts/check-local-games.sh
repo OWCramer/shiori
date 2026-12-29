@@ -143,11 +143,53 @@ import Foundation
                 fatalError("Unexpectedly accepted \(path)")
             } catch { precondition(reloaded.progress == nil) }
         }
+        // A restored phone brings the folder back without the game's files. Putting them back
+        // keeps this copy's identity, saves, history and artwork.
+        let base = wrapped.folder.appending(path: "base")
+        // A fresh URL each time: a URL caches the values it has read.
+        func isExcluded() -> Bool {
+            let url = wrapped.folder.appending(path: "base")
+            return (try? url.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup) == true
+        }
+        precondition(isExcluded())
+        let moved = LocalGameLibrary(root: root)
+        moved.recordLaunch(wrapped.id)
+        try moved.setCover(Data([5]), vndbID: "v17", title: "Moved", for: wrapped.id)
+        let before = moved.games[0]
+        precondition(!before.filesMissing)
+        try fm.removeItem(at: base)
+        moved.refreshFiles()
+        precondition(moved.games[0].filesMissing && LocalGameLibrary(root: root).games[0].filesMissing)
+        // A failed or cancelled attempt changes nothing, and leftovers don't count as the game.
+        try fm.createDirectory(at: base, withIntermediateDirectories: true)
+        try Data([6]).write(to: base.appending(path: "leftover"))
+        do {
+            try await moved.restoreFiles(of: wrapped.id, from: test.appending(path: "bad-header.zip"))
+            fatalError("Restored an invalid game")
+        } catch { precondition(moved.restoring == nil && moved.progress == nil && moved.games[0].filesMissing) }
+        let cancelled = Task { try await moved.restoreFiles(of: wrapped.id, from: test.appending(path: "wrapped.zip")) }
+        cancelled.cancel()
+        do { try await cancelled.value; fatalError("Restored after cancellation") } catch is CancellationError {}
+        precondition(fm.fileExists(atPath: base.appending(path: "leftover").path))
+        try await moved.restoreFiles(of: wrapped.id, from: test.appending(path: "wrapped.zip"))
+        precondition(moved.games == [before] && LocalGameLibrary(root: root).games.map(\.id) == [wrapped.id])
+        precondition(fm.fileExists(atPath: base.appending(path: "game.exe").path))
+        precondition(!fm.fileExists(atPath: base.appending(path: "leftover").path))
+        precondition((try? Data(contentsOf: save)) == Data([1]) && isExcluded())
+        // Files copied back from outside Shiori count too, and are kept out of backups.
+        try fm.removeItem(at: base)
+        moved.refreshFiles()
+        try fm.copyItem(at: test.appending(path: "Novel"), to: base)
+        precondition(!isExcluded())
+        moved.refreshFiles()
+        precondition(moved.games == [before] && isExcluded())
+        try moved.removeCover(for: wrapped.id)
+
         let task = Task { try await reloaded.importGame(from: test.appending(path: "direct.zip")) }
         task.cancel()
         do { _ = try await task.value; fatalError("Imported after cancellation") } catch is CancellationError {}
-        precondition(LocalGameLibrary(root: root).games == [wrapped])
-        print("Local imports passed. Folder, ZIP, wrapper, isolated history and saves, metadata migration, VNDB filtering, title and cover replacement, search and reset, deletion, invalid input and cancellation.")
+        precondition(LocalGameLibrary(root: root).games.map(\.id) == [wrapped.id])
+        print("Local imports passed. Folder, ZIP, wrapper, isolated history and saves, metadata migration, VNDB filtering, title and cover replacement, search and reset, missing files restored, deletion, invalid input and cancellation.")
         if CommandLine.arguments.count == 3 {
             let game = try await reloaded.importGame(from: URL(filePath: CommandLine.arguments[2]))
             precondition(LocalGameLibrary(root: root).games.contains(game))

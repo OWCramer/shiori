@@ -13,15 +13,12 @@ struct LocalGameImportSection: View {
     private let library = LocalGameLibrary.shared
     @State private var picking = false
     @State private var type: UTType = .folder
-    @State private var importing: Task<Void, Never>?
 
     var body: some View {
         Section {
             if let progress = library.progress {
-                ProgressView(value: progress) { Text("Importing…") }
-                if let importing {
-                    Button("Cancel Import", role: .cancel) { importing.cancel() }
-                }
+                ProgressView(value: progress) { Text(library.restoring == nil ? "Importing…" : "Restoring a game’s files…") }
+                Button(library.restoring == nil ? "Cancel Import" : "Cancel", role: .cancel) { library.cancelImport() }
             } else {
                 Button("Choose Folder", systemImage: "folder") { pick(.folder) }
                 Button("Choose ZIP File", systemImage: "doc.zipper") { pick(.zip) }
@@ -45,13 +42,66 @@ struct LocalGameImportSection: View {
     }
 
     private func startImport(_ url: URL) {
-        importing = Task {
-            defer { importing = nil }
+        Task {
             do {
                 let game = try await library.importGame(from: url)
                 onImported(game)
             } catch is CancellationError {}
-            catch { if !Task.isCancelled { errorMessage = error.localizedDescription } }
+            catch { errorMessage = error.localizedDescription }
+        }
+    }
+}
+
+/// In place of Play on the page of a game whose files are gone (LocalGame.filesMissing).
+struct LocalGameRestoreView: View {
+    let game: LocalGame
+    private let library = LocalGameLibrary.shared
+    @State private var picking = false
+    @State private var type: UTType = .folder
+    @State private var errorMessage: String?
+
+    var body: some View {
+        VStack(spacing: 12) {
+            if library.restoring == game.id, let progress = library.progress {
+                ProgressView(value: progress) { Text("Restoring game files…") }
+                Button("Cancel", role: .cancel) { library.cancelImport() }
+                    .buttonStyle(.glass)
+            } else {
+                Menu {
+                    Button("Choose Folder", systemImage: "folder") { pick(.folder) }
+                    Button("Choose ZIP File", systemImage: "doc.zipper") { pick(.zip) }
+                } label: {
+                    GameActionLabel(title: "Restore Game Files", systemImage: "arrow.down.doc.fill")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.glassProminent)
+                .controlSize(.large)
+                .disabled(library.progress != nil)
+            }
+            Text("The game’s files aren’t on this device. Backups and transfers to a new device keep your saves, not the game itself. Choose the same game again to pick up where you left off.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .fileImporter(isPresented: $picking, allowedContentTypes: [type]) { result in
+            switch result {
+            case .success(let url): restore(from: url)
+            case .failure(let error): errorMessage = error.localizedDescription
+            }
+        }
+        .localGameAlert($errorMessage)
+    }
+
+    private func pick(_ type: UTType) {
+        self.type = type
+        picking = true
+    }
+
+    private func restore(from url: URL) {
+        Task {
+            do { try await library.restoreFiles(of: game.id, from: url) }
+            catch is CancellationError {}
+            catch { errorMessage = error.localizedDescription }
         }
     }
 }
