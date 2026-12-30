@@ -146,6 +146,8 @@ public actor SteamSession {
             state = .connectedAnonymously
             let ticket = try await start(events)
             let stored = try await pollUntilApproved(ticket, events: events)
+            // The user may have dismissed sign-in while the last poll was in flight.
+            try Task.checkCancellation()
             pendingGuardCode = nil
             try store.save(stored)
             staysLoggedOn = true

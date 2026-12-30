@@ -10,7 +10,7 @@ import SwiftUI
 /// (`backgroundExtensionEffect`), into a soft region that holds the line on the game and
 /// its actions (the logo stays on the banner).
 struct ExtendedHeroArt: View {
-    let game: LibraryGame
+    let game: LibraryTitle
     /// Height of the banner itself (the game page's).
     let bannerHeight: CGFloat
     /// Height of the extended region under it.
@@ -18,11 +18,18 @@ struct ExtendedHeroArt: View {
     /// How far the page is pulled past its top.
     var overscroll: CGFloat = 0
 
+    @ViewBuilder private var artwork: some View {
+        switch game {
+        case let .steam(game): HeroArtwork(game: game)
+        case let .local(game): LocalGameArt(game: game)
+        }
+    }
+
     var body: some View {
         StretchyHeader(height: bannerHeight + extensionHeight, overscroll: overscroll) {
             // The extension fills the bottom safe-area padding with the art's mirrored,
             // blurred edge; the banner keeps its own frame above it.
-            HeroArtwork(game: game)
+            artwork
                 .backgroundExtensionEffect()
                 .safeAreaPadding(.bottom, extensionHeight)
                 .overlay {

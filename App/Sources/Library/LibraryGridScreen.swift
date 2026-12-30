@@ -44,34 +44,48 @@ struct LibraryGridScreen: View {
         }
         // Recently Played is always newest first.
         let order = section == .recentlyPlayed ? .recent : sort
-        return order.sorted(inSection, lastActivity: { history.lastActivity($0)?.date }, size: size(of:)).map { game in
-            LibraryEntry(game: game, traits: traits(game), isDownloaded: games.isOnDevice(game.appID))
+        let local = LocalGameLibrary.shared.games.filter { section.contains($0) }
+        let titles = LibraryTitle.merging(inSection, with: local)
+        return order.sorted(titles, lastActivity: { $0.lastActivity(history)?.date }, size: size(of:)).map { title in
+            switch title {
+            case let .steam(game):
+                LibraryEntry(game: title, traits: traits(game), isDownloaded: games.isOnDevice(game.appID))
+            case let .local(game):
+                LibraryEntry(game: title, traits: GameTraits(local: game), isDownloaded: true)
+            }
         }
     }
 
-    private func size(of game: LibraryGame) -> UInt64 {
-        if let record = games.record(for: game.appID) { return record.sizeBytes }
-        return game.estimatedSize ?? 0
+    private func size(of title: LibraryTitle) -> UInt64 {
+        switch title {
+        case let .steam(game): games.record(for: game.appID)?.sizeBytes ?? game.estimatedSize ?? 0
+        case let .local(game): game.sizeBytes ?? 0
+        }
     }
+
+    /// Local imports all share the same filter traits. Keep the mixed library’s
+    /// saved filters intact, including a Steam-only selection, until Steam returns.
+    private var filtering: Bool { steam.hasAccount && filters.isActive }
 
     /// What a collection opened from here shows: Installed's downloaded games, or a filtered
     /// grid's games; everything otherwise.
-    private func collectionScope(shown: [LibraryGame]) -> CollectionScope? {
-        if filters.isActive { return .games(Set(shown.map(\.appID))) }
+    private func collectionScope(shown: [LibraryTitle]) -> CollectionScope? {
+        if filtering { return .games(Set(shown.compactMap(\.steamID))) }
         return section == .installed ? .downloaded : nil
     }
 
     /// The Visual Novels and Installed tabs can stack collections.
-    private var offersGrouping: Bool { section == .visualNovels || section == .installed }
+    private var offersGrouping: Bool { steam.hasAccount && (section == .visualNovels || section == .installed) }
 
     var body: some View {
         let _ = RenderProbe.hit("LibraryGridScreen")
         let entries = entries
-        let shown = entries.filter { filters.admits($0.traits, isDownloaded: $0.isDownloaded) }.map(\.game)
+        let filtered = filtering ? entries.filter { filters.admits($0.traits, isDownloaded: $0.isDownloaded, from: $0.source) } : entries
+        let shown = filtered.map(\.game)
         let items = offersGrouping && grouped ? LibraryGridItem.grouping(shown, collections: collections) : shown.map(LibraryGridItem.game)
-        LibraryStack(path: $path) {
+        LibraryStack(path: $path, importTab: section.shellTab) {
             ScrollView {
-                if let error = steam.libraryError {
+                if steam.hasAccount, let error = steam.libraryError {
                     Text(error)
                         .font(.callout)
                         .foregroundStyle(.red)
@@ -81,9 +95,10 @@ struct LibraryGridScreen: View {
                     .padding(.vertical, 8)
                     .environment(\.collectionScope, collectionScope(shown: shown))
             }
+            .frame(maxWidth: .infinity)
             .overlay {
                 if shown.isEmpty {
-                    if filters.isActive, !entries.isEmpty {
+                    if filtering, !entries.isEmpty {
                         LibraryFilteredEmpty(filters: $filters, total: entries.count)
                     } else {
                         LibraryGridPlaceholder(section: section)
@@ -97,7 +112,9 @@ struct LibraryGridScreen: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { ConnectionStatus() }
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    LibraryFilterMenu(filters: $filters, entries: entries, showsDownload: section != .installed)
+                    if steam.hasAccount {
+                        LibraryFilterMenu(filters: $filters, entries: entries, showsDownload: section != .installed)
+                    }
                     if section != .recentlyPlayed {
                         Menu("Sort", systemImage: "arrow.up.arrow.down") {
                             Picker("Sort By", selection: $sort) {
@@ -135,7 +152,7 @@ struct LibraryGridScreen: View {
     private func subtitle(shown: Int, total: Int) -> String {
         guard total > 0 else { return "" }
         let games = "\(total) game\(total == 1 ? "" : "s")"
-        return filters.isActive ? "\(shown) of \(games)" : games
+        return filtering ? "\(shown) of \(games)" : games
     }
 }
 #endif

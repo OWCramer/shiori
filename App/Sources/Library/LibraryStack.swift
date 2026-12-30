@@ -9,6 +9,8 @@ import SwiftUI
 /// back into it (the zoom navigation transition).
 struct LibraryStack<Root: View>: View {
     @Binding var path: [LibraryRoute]
+    var importTab: ShellTab?
+    @Environment(ShellModel.self) private var shell
     @ViewBuilder var root: Root
     @Namespace private var namespace
     @State private var zoom = GameZoom()
@@ -16,6 +18,12 @@ struct LibraryStack<Root: View>: View {
     var body: some View {
         NavigationStack(path: $path) { root }
             .environment(\.gameZoom, GameZoom.Scope(namespace: namespace, model: zoom))
+            .onChange(of: shell.importedGame, initial: true) { _, game in
+                guard let game, importTab == shell.tab else { return }
+                shell.importedGame = nil
+                zoom.source = ""
+                path.append(.game(.local(game)))
+            }
     }
 }
 
@@ -37,15 +45,22 @@ extension EnvironmentValues {
 
 /// A game's page as a stack pushes it, zooming from the cover tapped.
 struct ZoomedGamePage: View {
-    let game: LibraryGame
+    let game: LibraryTitle
     @Environment(\.gameZoom) private var zoom
+
+    @ViewBuilder private var page: some View {
+        switch game {
+        case let .steam(game): GameDetailView(game: game)
+        case let .local(game): LocalGameDetailView(game: game)
+        }
+    }
 
     var body: some View {
         if let zoom, !zoom.model.source.isEmpty {
-            GameDetailView(game: game)
+            page
                 .navigationTransition(.zoom(sourceID: zoom.model.source, in: zoom.namespace))
         } else {
-            GameDetailView(game: game)
+            page
         }
     }
 }

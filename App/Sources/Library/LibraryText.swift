@@ -5,15 +5,6 @@
 #if os(iOS)
 import SteamKit
 import SwiftUI
-import UIKit
-
-/// Opens a folder in our Documents in the Files app (the shareddocuments scheme).
-@MainActor func openInFiles(_ folder: URL) {
-    var components = URLComponents()
-    components.scheme = "shareddocuments"
-    components.path = folder.path
-    if let url = components.url { UIApplication.shared.open(url) }
-}
 
 /// One line on a game's state for under its art: "Played yesterday", "Downloading · 42%".
 @MainActor func libraryStatusLine(for game: LibraryGame, status: GameLibrary.Status, games: GameLibrary,

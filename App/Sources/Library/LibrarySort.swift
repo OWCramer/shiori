@@ -11,15 +11,16 @@ enum LibrarySort: String, CaseIterable, Identifiable {
     case size = "Size"
     var id: Self { self }
 
+    #if os(iOS)
     /// The games in this order. `lastActivity` and `size` look a game up.
-    func sorted(_ games: [LibraryGame], lastActivity: (UInt32) -> Date?, size: (LibraryGame) -> UInt64) -> [LibraryGame] {
+    func sorted(_ games: [LibraryTitle], lastActivity: (LibraryTitle) -> Date?, size: (LibraryTitle) -> UInt64) -> [LibraryTitle] {
         switch self {
         case .name:
             return games
         case .recent:
             // Games never played keep their (name) order, after the played ones.
             return games.enumerated().sorted { a, b in
-                switch (lastActivity(a.element.appID), lastActivity(b.element.appID)) {
+                switch (lastActivity(a.element), lastActivity(b.element)) {
                 case let (x?, y?): x > y
                 case (.some, nil): true
                 case (nil, .some): false
@@ -30,4 +31,5 @@ enum LibrarySort: String, CaseIterable, Identifiable {
             return games.sorted { size($0) > size($1) }
         }
     }
+    #endif
 }

@@ -30,6 +30,18 @@ struct LibraryFilterMenu: View {
                 Button("Clear Filters", systemImage: "xmark.circle", action: clear)
                     .menuActionDismissBehavior(.enabled)
             }
+            if filters.source != nil || entries.contains(where: { $0.source == .local }) {
+                Menu("Source", systemImage: "folder") {
+                    Picker("Source", selection: $filters.source) {
+                        Text("All Sources").tag(LibraryFilters.Source?.none)
+                        ForEach(LibraryFilters.Source.allCases, id: \.self) { source in
+                            let count = entries.filter { $0.source == source }.count
+                            Text("\(source.rawValue) (\(count))").tag(Optional(source))
+                        }
+                    }
+                    .pickerStyle(.inline)
+                }
+            }
             Picker("Show", selection: $filters.playability) {
                 ForEach(LibraryFilters.Playability.allCases) { option in
                     Text("\(option.rawValue) (\(count(option)))").tag(option)
@@ -61,7 +73,7 @@ struct LibraryFilterMenu: View {
     private func count(_ option: LibraryFilters.Playability) -> Int {
         var only = LibraryFilters()
         only.playability = option
-        return entries.filter { only.admits($0.traits, isDownloaded: $0.isDownloaded) }.count
+        return entries.filter { only.admits($0.traits, isDownloaded: $0.isDownloaded, from: $0.source) }.count
     }
 
     private func count(_ option: LibraryFilters.Compatibility) -> Int {

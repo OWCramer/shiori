@@ -8,7 +8,7 @@ import SwiftUI
 /// The game you were last playing, full-bleed: its art, logo and what it is, opening its
 /// page when tapped, with its actions on glass below the logo.
 struct HomeHero: View {
-    let game: LibraryGame
+    let game: LibraryTitle
     /// The height Home has on screen, for the banner's height.
     var viewportHeight: CGFloat = 0
     var overscroll: CGFloat = 0
@@ -16,15 +16,18 @@ struct HomeHero: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     private var record: GameRecord? {
-        games.record(for: game.appID)
+        game.steamID.flatMap { games.record(for: $0) }
     }
 
     /// "Played today · Ren'Py 8 · 2.09 GB".
     private var metaLine: String {
         var parts: [String] = []
-        if let activity = PlayHistory.shared.lastActivity(game.appID) { parts.append(activity.description) }
-        if let record {
-            parts.append(Playability.badge(record.engine, appID: game.appID))
+        if let activity = game.lastActivity(.shared) { parts.append(activity.description) }
+        if case let .local(local) = game {
+            parts.append("Local Game")
+            if let bytes = local.sizeBytes { parts.append(bytes.formatted(.byteCount(style: .file))) }
+        } else if let record, let appID = game.steamID {
+            parts.append(Playability.badge(record.engine, appID: appID))
             parts.append(record.sizeBytes.formatted(.byteCount(style: .file)))
         }
         return parts.joined(separator: " · ")
@@ -62,15 +65,23 @@ struct HomeHero: View {
         .overlay(alignment: .top) {
             let banner = bannerHeight
             VStack(alignment: alignment, spacing: 0) {
-                GameLogo(game: game, maxWidth: wide ? 420 : 300, maxHeight: wide ? 150 : 110, alignment: alignment)
-                    .shadow(color: .black.opacity(0.6), radius: 8)
-                    .frame(maxWidth: .infinity, alignment: wide ? .bottomLeading : .bottom)
-                    .frame(height: banner - 20, alignment: .bottom)
-                    .padding(.bottom, 20)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
+                Group {
+                    switch game {
+                    case let .steam(game):
+                        GameLogo(game: game, maxWidth: wide ? 420 : 300, maxHeight: wide ? 150 : 110, alignment: alignment)
+                    case let .local(game):
+                        LocalGameTitle(game: game, alignment: wide ? .leading : .center)
+                            .frame(maxWidth: wide ? 520 : 340)
+                    }
+                }
+                .shadow(color: .black.opacity(0.6), radius: 8)
+                .frame(maxWidth: .infinity, alignment: wide ? .bottomLeading : .bottom)
+                .frame(height: banner - 20, alignment: .bottom)
+                .padding(.bottom, 20)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
                 VStack(alignment: alignment, spacing: 16) {
-                    HomeHeroCaption(eyebrow: PlayHistory.shared.lastActivity(game.appID) == nil ? "Ready to Play" : "Continue",
+                    HomeHeroCaption(eyebrow: game.lastActivity(.shared) == nil ? "Ready to Play" : "Continue",
                                     detail: metaLine)
                         .multilineTextAlignment(wide ? .leading : .center)
                         .shadow(color: .black.opacity(0.5), radius: 4)

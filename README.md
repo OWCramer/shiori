@@ -1,8 +1,8 @@
 # Shiori
 
-A player for the visual novels you own, on iPhone, iPad and Apple TV. Sign in with your Steam account, download your PC games onto the device, add patches through the Files app, and play them with touch, a keyboard and pointer, or a controller.
+A player for the visual novels you own, on iPhone, iPad and Apple TV. Connect Steam to download your PC games, or start with games from Files on iPhone and iPad. Play with touch, a keyboard and pointer, or a controller.
 
-Shiori doesn't include or sell any games, and this repository holds no game content. It plays the games your account owns.
+Shiori doesn't include or sell any games, and this repository holds no game content. Local imports currently support compatible KiriKiri games.
 
 [Join the TestFlight beta](https://testflight.apple.com/join/p6CHjMne) · [Website](https://ocramer.com/apps/shiori) · [Support](https://ocramer.com/apps/shiori/support) · [Privacy Policy](https://ocramer.com/apps/shiori/privacy) · [Compatibility](https://compat.ocramer.com) · [Patches](https://github.com/OWCramer/shiori-patches)
 
@@ -28,6 +28,32 @@ Shiori runs each game on a native runtime for its engine. Each engine is its own
 | CatSystem2 | [CatSystemKit](https://github.com/OWCramer/CatSystemKit) | Shiori's own interpreter (Swift), and the E-mote renderer KiriKit uses |
 
 Movies use an LGPL build of FFmpeg ([shiori-ffmpeg](https://github.com/OWCramer/shiori-ffmpeg), see below). Steam sign-in, downloads and Steam Cloud are `Packages/SteamKit`.
+
+## Local Games on iPhone and iPad
+
+Choose **Continue Without Steam** on the welcome screen to open the main library. Shiori remembers that choice on this device. When you’re ready, choose **Settings → Connect Steam** to add your Steam library. Existing Steam sessions still open directly to the library, including when Steam is offline.
+
+Tap **Import Game** in an empty library or **+** on Home or Visual Novels, then choose a folder or ZIP under **Import from Files**. Select a complete KiriKiri game with `data.xp3` at its root or inside a single enclosing folder. ZIP64 is supported. Installers, password-protected archives and symbolic links are unsupported. Only play [games you trust](SECURITY.md#games-and-patches).
+
+Shiori copies each import into its own folder with separate saves and play history. Find local games on Home, in Visual Novels and Installed, and in Search. A folder icon marks local copies. When Steam is connected, choose **Filter → Source → Local Games** to see just those games. Open a game’s page to play it, view its files or delete the copy and its saves.
+
+Tap **Open in Files** on the game page or **More (⋯) → Open Folder in Files** to see the installed copy. The game files are in `base` and your saves are in `saves`. If Files opens at its previous location, switch back to Shiori and try again. You can also follow the path under **Open in Files** or choose **More (⋯) → Copy Folder Name** and search for it in Files.
+
+After a successful import, Shiori offers to find a title and cover. Edit the suggested name or enter a VNDB ID or link, tap **Search VNDB**, then preview a match and tap **Use Title & Cover**. Choose **Skip** to keep the import name and generated cover. The game stays in your library even if the search fails.
+
+To add or change a match, tap **More (⋯)** beside **Play** and choose **Edit Title & Cover**. You can also use **More** on Home or press and hold a local game in the library. Search your library by either the matched title or the original import name. To undo a match, choose **Reset Title & Cover** in the editor.
+
+Only submitting a search sends the query to [VNDB](https://api.vndb.org/kana). No account or API key is needed. Shiori shows covers with at least one rating and no flags for sexual content or violence. The selected title, cover and details (developer, release date, length and description) are stored with that import for offline use. Shiori leaves out any part of a description marked as a spoiler. For a game matched before Shiori kept these, tap **Get Details from VNDB** on its page. Artwork belongs to its respective creators.
+
+Game files stay out of device backups. After you move to a new iPhone or restore one, each local game is still in Visual Novels with its saves, title and cover. Open its page and choose **Restore Game Files** to pick the same folder or ZIP again.
+
+Imports stay on this device across Steam refreshes and sign-outs. They don’t use Steam ownership records, synced collections, cloud saves or player reports.
+
+Importing a game checks its folder structure. Playback depends on the version of KiriKit included with Shiori.
+
+Run `Scripts/check-local-games.sh` on a Mac with Xcode for generated import fixtures. An optional path to a trusted folder or ZIP adds a private import and reload test without running game scripts.
+
+To preview a mixed library on the iOS simulator, launch a Debug build with `-ShioriScreenshotLibrary YES -ShioriLocalFixtures YES`. This creates an isolated offline library with three local entries, including a second edition of a Steam game. Search for **Cicada Hour** to see both copies. The sample titles contain no playable game data. Add `-ShioriSignInPreview welcome` to try the local onboarding flow offline. The preview remembers its choice separately from the real library.
 
 ## Building
 

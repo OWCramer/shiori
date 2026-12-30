@@ -14,7 +14,7 @@ struct LibraryGrid: View {
         self.items = items
     }
 
-    init(games: [LibraryGame]) {
+    init(games: [LibraryTitle]) {
         items = games.map(LibraryGridItem.game)
     }
 

@@ -8,7 +8,7 @@ import SwiftUI
 /// Play (or what the game's state calls for), Details, Sync Now and More: controls over
 /// the art, so on Liquid Glass, all one size (large controls, past the 44-point minimum).
 struct HomeActionRow: View {
-    let game: LibraryGame
+    let game: LibraryTitle
     var canSync: Bool
 
     var body: some View {

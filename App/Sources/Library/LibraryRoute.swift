@@ -7,13 +7,9 @@ import SwiftUI
 
 /// A page pushed in one of the library's navigation stacks: a game, or a collection.
 enum LibraryRoute: Hashable {
-    case game(LibraryGame)
+    case game(LibraryTitle)
     /// A collection or sub-group, by id (`LibraryCollections`), opened on part of it or whole.
     case collection(String, scope: CollectionScope? = nil)
-
-    var game: LibraryGame? {
-        if case let .game(game) = self { game } else { nil }
-    }
 }
 
 extension View {

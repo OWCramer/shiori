@@ -22,7 +22,7 @@ final class SteamModel {
     private(set) var state: SessionState = .signedOut
     private(set) var signIn: SignIn = .idle
     /// Owned games, from the on-disk cache until Steam answers, with picked artwork applied.
-    var library: [LibraryGame] { steamLibrary.map(artwork.apply) }
+    var library: [LibraryGame] { hasAccount ? steamLibrary.map(artwork.apply) : [] }
     /// Owned games as Steam describes them.
     private var steamLibrary: [LibraryGame] = LibraryCache.load()
     /// Alternate artwork picked from SteamGridDB.
@@ -67,7 +67,34 @@ final class SteamModel {
     @ObservationIgnored private var graceTask: Task<Void, Never>?
     @ObservationIgnored private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
 
+    /// Keep this device's choice independent of any account synced via iCloud Keychain.
+    private static var localLibraryKey: String {
+        #if DEBUG
+        if ScreenshotLibrary.isOn { return "screenshotLocalLibrary" }
+        #endif
+        return "useLocalLibrary"
+    }
+
+    private(set) var prefersLocalLibrary = false {
+        didSet {
+            if oldValue != prefersLocalLibrary {
+                UserDefaults.standard.set(prefersLocalLibrary, forKey: Self.localLibraryKey)
+            }
+        }
+    }
+
+    #if os(iOS)
+    func continueWithoutSteam() {
+        guard !hasAccount else { return }
+        prefersLocalLibrary = true
+        cancelSignIn()
+    }
+    #endif
+
     init() {
+        #if os(iOS)
+        prefersLocalLibrary = UserDefaults.standard.bool(forKey: Self.localLibraryKey)
+        #endif
         #if DEBUG
         // The screenshot library: shown as signed in, with a session that has no sign-in to
         // use and never connects (ScreenshotLibrary).
@@ -76,8 +103,10 @@ final class SteamModel {
                 configuration: SteamConfiguration(deviceName: Self.deviceName, deviceSeed: "screenshots"),
                 store: InMemorySessionStore()
             )
-            state = ScreenshotLibrary.loggedOnState
-            hasStoredSession = true
+            if !SignInPreview.showsWelcome {
+                state = ScreenshotLibrary.loggedOnState
+                hasStoredSession = true
+            }
             // Steam's defaults for a new account: no adult content.
             contentPreferences = StoreContentPreferences(excludedDescriptors: [3, 4])
             return
@@ -85,14 +114,14 @@ final class SteamModel {
         #endif
         // In iCloud Keychain: signing in on one device signs in the user's others (spec: Sign-in).
         let store = KeychainSessionStore(service: "com.owencramer.vnhub.steam", synchronizable: true)
-        store.migrateToSynchronizable()
         session = SteamSession(
             configuration: SteamConfiguration(deviceName: Self.deviceName, deviceSeed: Self.deviceSeed),
             store: store
         )
+        if !prefersLocalLibrary { store.migrateToSynchronizable() }
         // Known before the first frame, so a signed-in launch never shows the sign-in
         // screen (which on Apple TV starts a QR sign-in that would replace the session).
-        hasStoredSession = (try? store.load()) != nil
+        hasStoredSession = !prefersLocalLibrary && (try? store.load()) != nil
         Task { await observeState() }
         Task { await resume() }
     }
@@ -107,15 +136,33 @@ final class SteamModel {
     /// Signed in on an earlier launch, whether or not Steam is reachable right now.
     private(set) var hasStoredSession = false
 
+    /// A saved account can use its cached Steam library during a reconnect.
+    var hasAccount: Bool {
+        #if DEBUG
+        if Self.previewLibrary { return true }
+        #endif
+        return isLoggedOn || hasStoredSession
+    }
+
+    #if DEBUG
+    private static let previewLibrary = UserDefaults.standard.bool(forKey: "ShioriPreviewLibrary")
+    #endif
+
     private func observeState() async {
         for await state in await session.stateUpdates() {
             let wasLoggedOn = isLoggedOn
             self.state = state
-            if isLoggedOn { connectionError = nil }
+            if isLoggedOn {
+                connectionError = nil
+                prefersLocalLibrary = false
+            }
             if state == .signedOut, let rejection = await session.tokenRejection { connectionError = rejection }
+            if !prefersLocalLibrary {
+                let stored = await session.storedAccountName
+                hasStoredSession = !prefersLocalLibrary && stored != nil
+            }
             updateOfflineIndicator()
             SteamLog.write("state \(state)" + (connectionError.map { " (\($0))" } ?? ""))
-            hasStoredSession = await session.storedAccountName != nil
             if case let .loggedOn(_, steamID) = state, !wasLoggedOn {
                 Task { await profile.load(steamID: steamID.rawValue) }
                 Task { await loadContentPreferences() }
@@ -127,16 +174,21 @@ final class SteamModel {
     /// Set while the stored session is logging on, so a second logon doesn't race it.
     private var isResuming = false
 
-    private func resume() async {
-        guard !isResuming else { return }
+    private func resume(returnToLocalOnRejection: Bool = false) async {
+        guard !isResuming, !prefersLocalLibrary else { return }
         isResuming = true
         defer { isResuming = false }
-        hasStoredSession = await session.storedAccountName != nil
+        let stored = await session.storedAccountName
+        guard !prefersLocalLibrary else { return }
+        if stored == nil, returnToLocalOnRejection { prefersLocalLibrary = true }
+        hasStoredSession = stored != nil
         SteamLog.write("launch: stored session \(hasStoredSession ? "found" : "none")")
         guard hasStoredSession else { return }
         do {
             try await session.resume()
         } catch SteamError.sessionExpired {
+            if returnToLocalOnRejection { prefersLocalLibrary = true }
+            hasStoredSession = false
             resumeError = SteamError.sessionExpired.description
             updateOfflineIndicator()
             SteamLog.write("resume: session expired (\(await session.tokenRejection ?? "?"))")
@@ -149,14 +201,21 @@ final class SteamModel {
 
     /// Signs in with a session another device saved to iCloud Keychain, if one arrived
     /// while this device was signed out (checked when the app comes to the foreground).
-    func adoptSyncedSession() async {
-        guard !isLoggedOn, !isResuming, state == .signedOut || state == .connectedAnonymously,
-              await session.storedAccountName != nil else { return }
+    /// After opting out, only an explicit Connect Steam action can adopt a session.
+    func adoptSyncedSession(requested: Bool = false) async {
+        guard requested || !prefersLocalLibrary,
+              !isLoggedOn, !isResuming, state == .signedOut || state == .connectedAnonymously,
+              await session.storedAccountName != nil, !Task.isCancelled,
+              requested || !prefersLocalLibrary else { return }
         SteamLog.write("adopting a sign-in synced from another device")
         // Set first, so the sign-in screen leaves rather than fetching another QR code.
+        let fromLocalLibrary = prefersLocalLibrary
         hasStoredSession = true
+        prefersLocalLibrary = false
         cancelSignIn()
-        await resume()
+        // Showing the account dismisses the sign-in sheet and cancels its view
+        // task. Let the model finish restoring the session independently.
+        Task { await resume(returnToLocalOnRejection: fromLocalLibrary) }
     }
 
     /// Shows the offline indicator only once a reconnect has gone on past the grace period,
@@ -253,6 +312,7 @@ final class SteamModel {
                     case .signedIn:
                         // Before idle, so the sign-in screen leaves rather than fetching another QR code.
                         hasStoredSession = true
+                        prefersLocalLibrary = false
                         // Cleared only now: the sign-in screen fetches a QR code as it opens,
                         // and the expired-sign-in note should stay above it.
                         resumeError = nil
@@ -303,10 +363,11 @@ final class SteamModel {
         LibraryCache.clear()
         profile.forget()
         hasStoredSession = false
+        updateOfflineIndicator()
     }
 
     func loadLibrary() async {
-        guard !isLoadingLibrary else { return }
+        guard hasAccount, !isLoadingLibrary else { return }
         isLoadingLibrary = true
         libraryError = nil
         defer { isLoadingLibrary = false }

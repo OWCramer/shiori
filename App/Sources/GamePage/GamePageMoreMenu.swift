@@ -98,7 +98,7 @@ struct GamePageMoreMenu: View {
     private func browseArchives() { model.browsingArchives = true }
     private func verify() { games.verify(appID: appID) }
     private func importPatch() { model.importingPatch = true }
-    private func openFolder() { openInFiles(games.folder(appID: appID, name: game.name)) }
+    private func openFolder() { games.openInFiles(games.folder(appID: appID, name: game.name)) }
     private func removePatches() { model.confirmingRemovePatches = true }
     private func delete() { model.confirmingDelete = true }
     private func showControls() {

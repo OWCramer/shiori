@@ -8,7 +8,7 @@ import SwiftUI
 /// Opens a game's page, pushed onto the current navigation stack and zooming out of this
 /// cover (`LibraryStack`).
 struct GameLink<Label: View>: View {
-    let game: LibraryGame
+    let game: LibraryTitle
     /// Zooms out of this view; otherwise a plain push (for art that runs under the iPhone
     /// Duo's side strip, which a zoom's source would leave blank while it hides).
     var zooms = true

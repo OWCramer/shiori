@@ -20,6 +20,14 @@ extension URL {
         #endif
     }
 
+    /// Files uses the escaped file URL, including the directory's trailing slash.
+    var sharedDocumentsURL: URL? {
+        guard isFileURL else { return nil }
+        var components = URLComponents(url: self, resolvingAgainstBaseURL: true)
+        components?.scheme = "shareddocuments"
+        return components?.url
+    }
+
     static var shioriSupport: URL {
         #if DEBUG
         if ScreenshotLibrary.isOn { return ScreenshotLibrary.support }

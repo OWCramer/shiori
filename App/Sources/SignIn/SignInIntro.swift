@@ -5,8 +5,50 @@
 #if os(iOS)
 import SwiftUI
 
-/// Who Shiori is and what it does: the Hanafuda card, the name with 栞 (bookmark), a line,
-/// and three things it does with your Steam library.
+/// Starting a local library never requests a Steam sign-in code.
+struct WelcomeScreen: View {
+    @Environment(SteamModel.self) private var steam
+    @State private var connecting = false
+    @State private var height: CGFloat = 0
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 38) {
+                SignInIntro(alignment: .center, showsFeatures: false)
+                VStack(spacing: 14) {
+                    Button { connecting = true } label: {
+                        Label("Connect Steam", systemImage: "gamecontroller")
+                            .bold()
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.glassProminent)
+                    .tint(Color(red: 0.80, green: 0.18, blue: 0.22))
+                    Button(action: steam.continueWithoutSteam) {
+                        Label("Continue Without Steam", systemImage: "folder")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.glass)
+                    Text("Import games from Files and connect Steam later in Settings.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 14)
+                }
+                .controlSize(.large)
+            }
+            .frame(maxWidth: 380)
+            .padding(28)
+            .frame(maxWidth: .infinity, minHeight: height)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+        .background { SignInBackdrop() }
+        .preferredColorScheme(.dark)
+        .sheet(isPresented: $connecting) { SteamSignInSheet() }
+    }
+}
+
+/// The Hanafuda card and Shiori's name, shared between welcome and Steam sign-in.
 struct SignInIntro: View {
     let alignment: HorizontalAlignment
     var showsFeatures = true
@@ -27,7 +69,7 @@ struct SignInIntro: View {
                         .foregroundStyle(Color(red: 0.98, green: 0.75, blue: 0.82))
                         .accessibilityLabel("bookmark, in Japanese")
                 }
-                Text("The visual novels you own on Steam, on your \(UIDevice.current.localizedModel).")
+                Text("Play the visual novels you own on your \(UIDevice.current.localizedModel).")
                     .font(.title3)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(alignment == .leading ? .leading : .center)

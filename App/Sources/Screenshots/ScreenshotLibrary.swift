@@ -193,17 +193,70 @@ enum ScreenshotLibrary {
                 scans[String(game.appID)] = ["engine": match, "installSize": UInt64(game.sizeGB * 1_000_000_000),
                                              "scannedAt": now.timeIntervalSinceReferenceDate]
             }
-            if game.installed { install(game, now: now) }
+            if game.installed, !SignInPreview.showsWelcome { install(game, now: now) }
             if let hours = game.playedHoursAgo {
                 launches.append(["appID": game.appID, "date": now.addingTimeInterval(-hours * 3600).timeIntervalSinceReferenceDate])
             }
         }
+        #if os(iOS)
+        if UserDefaults.standard.bool(forKey: "ShioriLocalFixtures") {
+            library.append(["appID": 9_100_140, "name": "Beachside Post Office", "isVisualNovel": false])
+        }
+        #endif
         write(library, to: support.appendingPathComponent("library.json"))
         write(scans, to: support.appendingPathComponent("engine-scan-8.json"))
         if let data = try? JSONSerialization.data(withJSONObject: launches) { setKeychainData(data, account: "playHistory") }
         writeCompatibility()
         writePatchList()
+        #if os(iOS)
+        // Opt in to a mixed library with -ShioriLocalFixtures YES. Include a local
+        // edition of a Steam title so accidental name-based merging is easy to spot.
+        if UserDefaults.standard.bool(forKey: "ShioriLocalFixtures") {
+            let names = ["A Postcard from the Moon", "Cicada Hour", "Autumn Letters"]
+            for (index, name) in names.enumerated() {
+                let game = documents.appending(path: "Local Games/local-\(UUID())", directoryHint: .isDirectory)
+                for directory in ["base", "saves"] {
+                    try? fm.createDirectory(at: game.appending(path: directory), withIntermediateDirectories: true)
+                }
+                fm.createFile(atPath: game.appending(path: "base/data.xp3").path, contents: nil)
+                try? name.write(to: game.appending(path: "title.txt"), atomically: true, encoding: .utf8)
+                if index == 0 {
+                    let history: [String: Any] = ["lastPlayed": now.addingTimeInterval(-3600).timeIntervalSinceReferenceDate,
+                                                  "sizeBytes": 1_250_000_000, "removedFromContinuePlaying": false]
+                    write(history, to: game.appending(path: "library.json"))
+                    for slot in 0..<14 {
+                        let url = game.appending(path: "saves/data\(slot).ksd")
+                        fm.createFile(atPath: url.path, contents: Data("screenshot".utf8))
+                        try? fm.setAttributes([.modificationDate: now.addingTimeInterval(-3600 - Double(slot) * 86400)], ofItemAtPath: url.path)
+                    }
+                }
+            }
+        }
+        #endif
     }
+
+    #if os(iOS)
+    /// Offline choices for the local artwork picker. No VNDB request or game art.
+    @MainActor static func coverChoices() -> [VNDBArtwork.Match] {
+        let names = ["A Postcard from the Moon", "Autumn Letters"]
+        let descriptions = [
+            "A postman on the night shift finds a letter with no sender and a stamp nobody at the depot has seen before. The address is his own.\n\nAs he works out who sent it, the people along his route begin to tell him about the letters they never posted. He has until the last delivery to decide whether to write back.",
+            "Two friends keep a promise to write every autumn.",
+        ]
+        return names.enumerated().compactMap { index, name in
+            let url = art.appending(path: "local-\(index).png")
+            let style = games[index == 0 ? 5 : 8].style
+            guard let data = ScreenshotArt.png(.capsule, title: name, style: style, seed: UInt32(index + 1)),
+                  (try? data.write(to: url)) != nil else { return nil }
+            let id = "v90000\(index + 1)"
+            let details = VNDBArtwork.Details(id: id, original: index == 0 ? "月からの絵葉書" : nil,
+                                              developers: ["Paper Lantern Works"], released: "2024", minutes: index == 0 ? 740 : nil,
+                                              length: 2, description: descriptions[index])
+            return VNDBArtwork.Match(id: id, title: name, original: details.original,
+                                     released: "2024", thumbnail: url, cover: url, details: details)
+        }
+    }
+    #endif
 
     private static func drawArt(for game: Game) -> (capsule: URL, header: URL, hero: URL, logo: URL) {
         func draw(_ kind: ScreenshotArt.Kind, _ name: String) -> URL {

@@ -24,15 +24,7 @@ struct FilesSection: View {
                              value: record.sizeBytes.formatted(.byteCount(style: .file)))
             GamePageValueRow(title: "Downloaded", value: record.installedAt.formatted(date: .abbreviated, time: .omitted),
                              detail: record.branch.map { "Steam version: \(GameText.branch($0, of: game))" })
-            GamePageRow {
-                VStack(alignment: .leading, spacing: 2) {
-                    Button("Open in Files", systemImage: "folder", action: openFolder)
-                    Text("On My \(UIDevice.current.localizedModel) › Shiori › Games › \(folder.lastPathComponent)")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .textSelection(.enabled)
-                }
-            }
+            GameFolderRow(folder: folder)
             if record.engine?.engine == "artemis" {
                 GamePageRow {
                     Button("Browse Archives", systemImage: "archivebox", action: browseArchives)
@@ -57,9 +49,40 @@ struct FilesSection: View {
         if case .verifying = games.status(for: appID) { true } else { false }
     }
 
-    private func openFolder() { openInFiles(folder) }
     private func browseArchives() { model.browsingArchives = true }
     private func verify() { games.verify(appID: appID) }
     private func delete() { model.confirmingDelete = true }
+}
+
+/// A successful handoff can still leave Files at its last location on a cold start.
+struct GameFolderRow: View {
+    let folder: URL
+    @Environment(GameLibrary.self) private var games
+
+    static func path(_ folder: URL) -> String {
+        let parent = folder.deletingLastPathComponent().lastPathComponent
+        return "On My \(UIDevice.current.localizedModel) › Shiori › \(parent) › \(folder.lastPathComponent)"
+    }
+
+    var body: some View {
+        GamePageRow {
+            VStack(alignment: .leading, spacing: 4) {
+                Button {
+                    games.openInFiles(folder)
+                } label: {
+                    Label("Open in Files", systemImage: "folder")
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                Text("If Files opens elsewhere, tap again.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                Text(Self.path(folder))
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+            }
+        }
+    }
 }
 #endif

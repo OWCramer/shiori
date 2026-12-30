@@ -18,7 +18,6 @@ final class VNDBSeriesStore {
     private(set) var links: VNDBLinks
     @ObservationIgnored private var isRefreshing = false
 
-    private static let endpoint = URL(string: "https://api.vndb.org/kana")!
     private static let batchSize = 25
     private static let foundAge: TimeInterval = 30 * 86_400
     private static let missingAge: TimeInterval = 7 * 86_400
@@ -104,7 +103,7 @@ final class VNDBSeriesStore {
         var page = 1
         while true {
             let filters = Self.anyOf(steamIDs.map { ["extlink", "=", ["steam", Int($0)]] as [Any] })
-            let result: ReleasePage = try await query("release", filters: filters, fields: "extlinks.name,extlinks.id,vns.id", page: page)
+            let result: ReleasePage = try await VNDBClient.query("release", filters: filters, fields: "extlinks.name,extlinks.id,vns.id", page: page)
             for release in result.results {
                 let apps = release.extlinks.filter { $0.name == "steam" }.compactMap { UInt32($0.id) }.filter(wanted.contains)
                 for app in apps { found[app, default: []].formUnion(release.vns.map(\.id)) }
@@ -116,7 +115,7 @@ final class VNDBSeriesStore {
 
     private func entries(_ ids: [String]) async throws -> [(id: String, released: String?, relations: [VNDBLinks.Relation])] {
         let filters = Self.anyOf(ids.map { ["id", "=", $0] as [Any] })
-        let result: EntryPage = try await query("vn", filters: filters,
+        let result: EntryPage = try await VNDBClient.query("vn", filters: filters,
                                                fields: "released,relations.id,relations.relation,relations.relation_official", page: 1)
         return result.results.map { entry in
             (entry.id, entry.released, entry.relations.map { .init(id: $0.id, relation: $0.relation, official: $0.relation_official) })
@@ -125,24 +124,6 @@ final class VNDBSeriesStore {
 
     private static func anyOf(_ filters: [[Any]]) -> [Any] {
         filters.count == 1 ? filters[0] : ["or"] + filters
-    }
-
-    private enum LookupError: Error { case status(Int) }
-
-    private func query<T: Decodable>(_ path: String, filters: [Any], fields: String, page: Int) async throws -> T {
-        // A second between requests.
-        try await Task.sleep(for: .seconds(1))
-        var request = URLRequest(url: Self.endpoint.appendingPathComponent(path))
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.timeoutInterval = 30
-        request.httpBody = try JSONSerialization.data(withJSONObject: [
-            "filters": filters, "fields": fields, "results": 100, "page": page,
-        ] as [String: Any])
-        let (data, response) = try await URLSession.shared.data(for: request)
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard status == 200 else { throw LookupError.status(status) }
-        return try JSONDecoder().decode(T.self, from: data)
     }
 }
 
