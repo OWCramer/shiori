@@ -17,6 +17,9 @@ struct LocalGame: Identifiable, Hashable, Sendable {
     var lastPlayed: Date?
     var removedFromContinuePlaying = false
     fileprivate(set) var artwork: Artwork?
+    /// About the novel, from the same VNDB entry as `artwork`. Nil for a match made before
+    /// Shiori kept these, until the player asks for them.
+    fileprivate(set) var details: VNDBArtwork.Details?
     /// Game files stay out of backups, so a restored or transferred iPhone brings back the
     /// folder (saves, title, cover) without them. LocalGameLibrary.restoreFiles puts them back.
     fileprivate(set) var filesMissing = false
@@ -82,7 +85,29 @@ struct LocalGame: Identifiable, Hashable, Sendable {
             guard let coverURL, let info = try? coverURL.resourceValues(forKeys: [.fileResourceTypeKey, .fileSizeKey]),
                   info.fileResourceType == .regular, let size = info.fileSize, (1...8_388_608).contains(size)
             else { artwork = nil; return }
+            loadDetails()
         }
+    }
+
+    private var detailsURL: URL { folder.appending(path: "vndb.json") }
+
+    /// In a file of their own: a description can be longer than library.json may be.
+    private mutating func loadDetails() {
+        guard let info = try? detailsURL.resourceValues(forKeys: [.fileResourceTypeKey, .fileSizeKey]),
+              info.fileResourceType == .regular, (info.fileSize ?? 0) <= 65_536,
+              let data = try? Data(contentsOf: detailsURL),
+              let stored = try? JSONDecoder().decode(VNDBArtwork.Details.self, from: data),
+              stored.id == artwork?.vndbID
+        else { return }
+        details = stored
+    }
+
+    fileprivate func saveDetails() throws {
+        guard let details else {
+            if FileManager.default.fileExists(atPath: detailsURL.path) { try FileManager.default.removeItem(at: detailsURL) }
+            return
+        }
+        try JSONEncoder().encode(details).write(to: detailsURL, options: .atomic)
     }
 
     fileprivate func saveMetadata() throws {
@@ -226,19 +251,45 @@ final class LocalGameLibrary {
 
     /// Write the new file before changing the selection. If either write fails the
     /// previous cover stays in use. Re-read the live entry after the network request.
-    func setCover(_ jpeg: Data, vndbID: String, title: String, for id: UUID) throws {
+    func setCover(_ jpeg: Data, vndbID: String, title: String, details: VNDBArtwork.Details? = nil, for id: UUID) throws {
         guard VNDBArtwork.validID(vndbID), (1...8_388_608).contains(jpeg.count) else {
             throw CocoaError(.fileReadCorruptFile)
         }
         let artwork = LocalGame.Artwork(id: UUID(), vndbID: vndbID, title: title)
-        try changeCover(for: id, to: artwork, jpeg: jpeg)
+        try changeCover(for: id, to: artwork, jpeg: jpeg, details: details)
     }
 
     func removeCover(for id: UUID) throws {
-        try changeCover(for: id, to: nil, jpeg: nil)
+        try changeCover(for: id, to: nil, jpeg: nil, details: nil)
     }
 
-    private func changeCover(for id: UUID, to artwork: LocalGame.Artwork?, jpeg: Data?) throws {
+    /// Fill in the details of the game's current match. Ignored if the match changed meanwhile.
+    func setDetails(_ details: VNDBArtwork.Details, for id: UUID) throws {
+        guard let index = games.firstIndex(where: { $0.id == id }), games[index].artwork?.vndbID == details.id else { return }
+        var updated = games[index]
+        updated.details = details
+        try updated.saveDetails()
+        games[index] = updated
+    }
+
+    /// Start the game afresh. Its saves, settings and read text move to `erased-saves` in its
+    /// folder, where Files can reach them; deleting the game deletes those too. `saves` itself
+    /// stays, as the engine links to it.
+    func eraseSaves(of id: UUID, now: Date = .now) throws {
+        guard let game = games.first(where: { $0.id == id }) else { return }
+        let fm = FileManager.default
+        let saves = game.folder.appending(path: "saves", directoryHint: .isDirectory)
+        guard fm.fileExists(atPath: saves.path) else { return }
+        let items = try fm.contentsOfDirectory(at: saves, includingPropertiesForKeys: nil)
+        guard !items.isEmpty else { return }
+        let stamp = ISO8601DateFormatter().string(from: now).replacingOccurrences(of: ":", with: "-")
+        var erased = game.folder.appending(path: "erased-saves/\(stamp)", directoryHint: .isDirectory)
+        if fm.fileExists(atPath: erased.path) { erased = erased.deletingLastPathComponent().appending(path: "\(stamp)-\(UUID())") }
+        try fm.createDirectory(at: erased, withIntermediateDirectories: true)
+        for item in items { try fm.moveItem(at: item, to: erased.appending(path: item.lastPathComponent)) }
+    }
+
+    private func changeCover(for id: UUID, to artwork: LocalGame.Artwork?, jpeg: Data?, details: VNDBArtwork.Details?) throws {
         guard let index = games.firstIndex(where: { $0.id == id }) else { throw CocoaError(.fileNoSuchFile) }
         var updated = games[index]
         let previous = updated.coverURL
@@ -250,6 +301,9 @@ final class LocalGameLibrary {
             if let url = updated.coverURL { try? FileManager.default.removeItem(at: url) }
             throw error
         }
+        // The match is saved. Without its details the page offers to get them again.
+        updated.details = details?.id == artwork?.vndbID ? details : nil
+        do { try updated.saveDetails() } catch { updated.details = nil }
         games[index] = updated
         games.sort(by: LocalGame.byName)
         if let previous { try? FileManager.default.removeItem(at: previous) }

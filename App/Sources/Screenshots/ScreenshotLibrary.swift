@@ -224,6 +224,11 @@ enum ScreenshotLibrary {
                     let history: [String: Any] = ["lastPlayed": now.addingTimeInterval(-3600).timeIntervalSinceReferenceDate,
                                                   "sizeBytes": 1_250_000_000, "removedFromContinuePlaying": false]
                     write(history, to: game.appending(path: "library.json"))
+                    for slot in 0..<14 {
+                        let url = game.appending(path: "saves/data\(slot).ksd")
+                        fm.createFile(atPath: url.path, contents: Data("screenshot".utf8))
+                        try? fm.setAttributes([.modificationDate: now.addingTimeInterval(-3600 - Double(slot) * 86400)], ofItemAtPath: url.path)
+                    }
                 }
             }
         }
@@ -234,13 +239,21 @@ enum ScreenshotLibrary {
     /// Offline choices for the local artwork picker. No VNDB request or game art.
     @MainActor static func coverChoices() -> [VNDBArtwork.Match] {
         let names = ["A Postcard from the Moon", "Autumn Letters"]
+        let descriptions = [
+            "A postman on the night shift finds a letter with no sender and a stamp nobody at the depot has seen before. The address is his own.\n\nAs he works out who sent it, the people along his route begin to tell him about the letters they never posted. He has until the last delivery to decide whether to write back.",
+            "Two friends keep a promise to write every autumn.",
+        ]
         return names.enumerated().compactMap { index, name in
             let url = art.appending(path: "local-\(index).png")
             let style = games[index == 0 ? 5 : 8].style
             guard let data = ScreenshotArt.png(.capsule, title: name, style: style, seed: UInt32(index + 1)),
                   (try? data.write(to: url)) != nil else { return nil }
-            return VNDBArtwork.Match(id: "v90000\(index + 1)", title: name, original: nil,
-                                     released: "2024", thumbnail: url, cover: url)
+            let id = "v90000\(index + 1)"
+            let details = VNDBArtwork.Details(id: id, original: index == 0 ? "月からの絵葉書" : nil,
+                                              developers: ["Paper Lantern Works"], released: "2024", minutes: index == 0 ? 740 : nil,
+                                              length: 2, description: descriptions[index])
+            return VNDBArtwork.Match(id: id, title: name, original: details.original,
+                                     released: "2024", thumbnail: url, cover: url, details: details)
         }
     }
     #endif

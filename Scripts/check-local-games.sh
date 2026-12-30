@@ -59,6 +59,8 @@ import Foundation
         let example = """
         {"more":false,"results":[
             {"id":"v17","title":"Novel","alttitle":"小説","titles":[{"lang":"en","title":"A Story"}],
+             "released":"2021-06","developers":[{"name":"First"},{"name":"Second"}],"length":2,"length_minutes":740,
+             "description":"[b]Hello[/b] [url=https://a.example/]there[/url].[spoiler]The [i]end[/i][/spoiler]\\n\\n\\n[From [url=https://b.example/]Site[/url]]",
              "image":{"url":"https://t.vndb.org/cv/11/11.jpg","sexual":0,"violence":0,"votecount":2}},
             {"id":"v18","title":"Missing","titles":[],"image":null},
             {"id":"v19","title":"Unrated","titles":[],"image":{"url":"https://t.vndb.org/cv/22/22.jpg","sexual":0,"violence":0,"votecount":0}},
@@ -70,6 +72,19 @@ import Foundation
         let matches = page.results.compactMap(\.match)
         precondition(matches.map(\.id) == ["v17"])
         precondition(matches.first?.title == "A Story" && matches.first?.original == "小説")
+        let details = matches[0].details
+        precondition(details.original == "小説" && details.developers == ["First", "Second"] && details.year == "2021")
+        precondition(details.lengthText == "About 12 hours" && details.description == "Hello there.\n\n[From Site]")
+        // Entries leave out most fields, and dates and lengths can be missing or vague.
+        let sparse = page.results[1].details
+        precondition(sparse.developers.isEmpty && sparse.year == nil && sparse.lengthText == nil && sparse.description == nil)
+        func length(_ minutes: Int?, _ length: Int?) -> String? { VNDBArtwork.Details(id: "v1", minutes: minutes, length: length).lengthText }
+        precondition(length(20, 1) == "Under an hour" && length(60, nil) == "About 1 hour" && length(0, 3) == "10 to 30 hours")
+        precondition(VNDBArtwork.Details(id: "v1", released: "TBA").year == nil)
+        // No spoiler gets through, nested, unclosed or in capitals. Other brackets are the author's.
+        precondition(VNDBArtwork.plainText("a[SPOILER]b[spoiler]c[/spoiler]d[/SPOILER]e") == "ae")
+        precondition(VNDBArtwork.plainText("Safe [spoiler]the rest") == "Safe" && VNDBArtwork.plainText("[spoiler]x[/spoiler]") == nil)
+        precondition(VNDBArtwork.plainText("[/spoiler]a [note] [spoiler]b[/spoiler]") == "a [note]")
         let test = URL(filePath: CommandLine.arguments[1], directoryHint: .isDirectory)
         let root = test.appending(path: "Library", directoryHint: .isDirectory)
         let library = LocalGameLibrary(root: root)
@@ -108,7 +123,21 @@ import Foundation
         precondition(first.id == direct.id && first.folder == direct.folder)
         precondition(first.artwork?.vndbID == "v17" && first.coverURL?.isFileURL == true)
         precondition(withCover.games.first { $0.id == wrapped.id }?.coverURL == nil)
+        // Details belong to one match: kept across launches, dropped when it changes.
+        let notes = first.folder.appending(path: "vndb.json")
+        precondition(first.details == nil && !fm.fileExists(atPath: notes.path))
+        try reloaded.setDetails(sparse, for: direct.id)
+        precondition(reloaded.games.allSatisfy { $0.details == nil })
+        try reloaded.setDetails(details, for: direct.id)
+        precondition(LocalGameLibrary(root: root).games.first { $0.id == direct.id }?.details == details)
+        try Data("{".utf8).write(to: notes)
+        precondition(LocalGameLibrary(root: root).games.first { $0.id == direct.id }?.name == "First")
         try reloaded.setCover(Data([3]), vndbID: "v18", title: "Second", for: direct.id)
+        precondition(reloaded.games.allSatisfy { $0.details == nil } && !fm.fileExists(atPath: notes.path))
+        try reloaded.setCover(Data([3]), vndbID: "v17", title: "First", details: details, for: direct.id)
+        precondition(LocalGameLibrary(root: root).games.first { $0.id == direct.id }?.details == details)
+        try reloaded.setCover(Data([3]), vndbID: "v18", title: "Second", details: details, for: direct.id)
+        precondition(reloaded.games.allSatisfy { $0.details == nil } && !fm.fileExists(atPath: notes.path))
         precondition(reloaded.games.map(\.name) == ["Novel", "Second"])
         precondition(!fm.fileExists(atPath: first.coverURL!.path))
         let second = reloaded.games.first { $0.id == direct.id }!.coverURL!
@@ -185,11 +214,25 @@ import Foundation
         precondition(moved.games == [before] && isExcluded())
         try moved.removeCover(for: wrapped.id)
 
+        // Erasing starts the game afresh, with a copy in its folder. Twice in a second is fine.
+        let saves = wrapped.folder.appending(path: "saves"), erased = wrapped.folder.appending(path: "erased-saves")
+        let now = Date()
+        try moved.eraseSaves(of: wrapped.id, now: now)
+        precondition((try? fm.contentsOfDirectory(atPath: saves.path)) == [])
+        try moved.eraseSaves(of: wrapped.id, now: now)
+        precondition((try? fm.contentsOfDirectory(atPath: erased.path))?.count == 1)
+        try Data([2]).write(to: save)
+        try moved.eraseSaves(of: wrapped.id, now: now)
+        let copies = try fm.contentsOfDirectory(at: erased, includingPropertiesForKeys: nil)
+        precondition(Set(copies.compactMap { try? Data(contentsOf: $0.appending(path: "bookmark")) }) == [Data([1]), Data([2])])
+        precondition(LocalGameLibrary(root: root).games.map(\.id) == [wrapped.id])
+        try Data([1]).write(to: save)
+
         let task = Task { try await reloaded.importGame(from: test.appending(path: "direct.zip")) }
         task.cancel()
         do { _ = try await task.value; fatalError("Imported after cancellation") } catch is CancellationError {}
         precondition(LocalGameLibrary(root: root).games.map(\.id) == [wrapped.id])
-        print("Local imports passed. Folder, ZIP, wrapper, isolated history and saves, metadata migration, VNDB filtering, title and cover replacement, search and reset, missing files restored, deletion, invalid input and cancellation.")
+        print("Local imports passed. Folder, ZIP, wrapper, isolated history and saves, metadata migration, VNDB filtering, title, cover and details replacement, search and reset, missing files restored, saves erased, deletion, invalid input and cancellation.")
         if CommandLine.arguments.count == 3 {
             let game = try await reloaded.importGame(from: URL(filePath: CommandLine.arguments[2]))
             precondition(LocalGameLibrary(root: root).games.contains(game))

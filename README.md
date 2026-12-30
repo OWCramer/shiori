@@ -43,7 +43,7 @@ After a successful import, Shiori offers to find a title and cover. Edit the sug
 
 To add or change a match, tap **More (⋯)** beside **Play** and choose **Edit Title & Cover**. You can also use **More** on Home or press and hold a local game in the library. Search your library by either the matched title or the original import name. To undo a match, choose **Reset Title & Cover** in the editor.
 
-Only submitting a search sends the query to [VNDB](https://api.vndb.org/kana). No account or API key is needed. Shiori shows covers with at least one rating and no flags for sexual content or violence. The selected title and cover are stored with that import for offline use. Artwork belongs to its respective creators.
+Only submitting a search sends the query to [VNDB](https://api.vndb.org/kana). No account or API key is needed. Shiori shows covers with at least one rating and no flags for sexual content or violence. The selected title, cover and details (developer, release date, length and description) are stored with that import for offline use. Shiori leaves out any part of a description marked as a spoiler. For a game matched before Shiori kept these, tap **Get Details from VNDB** on its page. Artwork belongs to its respective creators.
 
 Game files stay out of device backups. After you move to a new iPhone or restore one, each local game is still in Visual Novels with its saves, title and cover. Open its page and choose **Restore Game Files** to pick the same folder or ZIP again.
 

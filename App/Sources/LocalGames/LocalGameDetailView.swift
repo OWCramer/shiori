@@ -143,6 +143,8 @@ struct LocalGameDetailView: View {
     @State private var viewportHeight: CGFloat = 0
     @State private var confirmingDelete = false
     @State private var deleteError: String?
+    @State private var saves = SaveInventory.empty
+    @Environment(\.scenePhase) private var scenePhase
 
     private var current: LocalGame? { LocalGameLibrary.shared.games.first { $0.id == game.id } }
 
@@ -188,20 +190,24 @@ struct LocalGameDetailView: View {
                         .accessibilityAddTraits(.isHeader)
                 }
                 VStack(spacing: 14) {
-                    Text("Local Game · \(EngineDetection.displayName(for: game.engine))")
+                    Text(byline(game))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                     if game.filesMissing {
                         LocalGameRestoreView(game: game)
                     } else {
                         actions(game)
-                        Text("To leave the game, hold two fingers on the screen.")
+                        Text(status(game))
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
                     }
-                    details(game)
-                        .padding(.top, 14)
+                    VStack(spacing: GamePageMetrics.sectionSpacing) {
+                        LocalGameAboutSection(game: game)
+                        LocalGameSavesSection(game: game, saves: saves) { Task { await readSaves(game) } }
+                        LocalGameFilesSection(game: game) { confirmingDelete = true }
+                    }
+                    .padding(.top, 14)
                 }
                 .frame(maxWidth: GamePageMetrics.readableWidth)
                 .padding(.horizontal, GamePageMetrics.margin)
@@ -211,6 +217,25 @@ struct LocalGameDetailView: View {
         .scrollOverscroll($overscroll)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { viewportHeight = $0 }
         .ignoresSafeArea(edges: .top)
+        // Again after playing, and after a visit to Files.
+        .task(id: scenePhase == .active && games.kirikiriSession == nil) { await readSaves(game) }
+    }
+
+    private func byline(_ game: LocalGame) -> String {
+        let parts = [game.details?.developers.prefix(2).formatted(), game.details?.year].compactMap { $0 }.filter { !$0.isEmpty }
+        return parts.isEmpty ? "Local Game" : parts.joined(separator: " · ")
+    }
+
+    /// How to leave until the game has been played, then where the player left off.
+    private func status(_ game: LocalGame) -> String {
+        guard let played = game.lastPlayed else { return "To leave the game, hold two fingers on the screen." }
+        let last = "Last played \(played.formatted(.relative(presentation: .named)))"
+        return saves.slots == 0 ? last : "\(last) · \(saves.slots) \(saves.slots == 1 ? "save" : "saves")"
+    }
+
+    private func readSaves(_ game: LocalGame) async {
+        let folder = game.folder, engine = game.engine
+        saves = await Task.detached(priority: .userInitiated) { SaveInventory.read(gameFolder: folder, engine: engine) }.value
     }
 
     private func actions(_ game: LocalGame) -> some View {
@@ -232,28 +257,6 @@ struct LocalGameDetailView: View {
             .buttonBorderShape(.circle)
         }
         .controlSize(.large)
-    }
-
-    private func details(_ game: LocalGame) -> some View {
-        GamePageSection(title: "On This Device", footer: "Saves stay on this device. Shiori doesn’t sync them to Steam or iCloud.") {
-            if game.name != game.importName {
-                GamePageValueRow(title: "Imported as", value: game.importName)
-            }
-            if let played = game.lastPlayed {
-                GamePageValueRow(title: "Last played", value: played.formatted(.relative(presentation: .named)))
-            }
-            GamePageValueRow(title: "Imported", value: game.installedAt.formatted(date: .abbreviated, time: .omitted))
-            if game.filesMissing {
-                GamePageValueRow(title: "Game files", value: "Not on this device", valueStyle: .orange)
-            } else if let size = game.sizeBytes {
-                GamePageValueRow(title: "Game files", value: size.formatted(.byteCount(style: .file)))
-            }
-            GameFolderRow(folder: game.folder)
-            GamePageRow {
-                Button("Delete Game and Saves", systemImage: "trash", role: .destructive) { confirmingDelete = true }
-                    .disabled(games.kirikiriSession?.folder == game.folder || LocalGameLibrary.shared.restoring == game.id)
-            }
-        }
     }
 
     private func remove() {

@@ -245,7 +245,7 @@ private struct CoverPreview: View {
             if let cover {
                 Button {
                     do {
-                        try LocalGameLibrary.shared.setCover(cover, vndbID: match.id, title: match.title, for: gameID)
+                        try LocalGameLibrary.shared.setCover(cover, vndbID: match.id, title: match.title, details: match.details, for: gameID)
                         finish()
                     } catch { errorMessage = error.localizedDescription }
                 } label: {
